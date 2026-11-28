@@ -6,6 +6,7 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import PagePreloader from '@/components/shared/PagePreloader';
 import ScrollToTop from '@/components/shared/ScrollToTop';
+import SiteChrome from '@/components/layout/SiteChrome';
 import siteConfig from '@/data/siteConfig.json';
 import seoMetadata from '@/data/seoMetadata.json';
 
@@ -93,13 +94,17 @@ const RootLayout = async ({ children }) => {
         <Suspense fallback={null}>
           <PagePreloader />
         </Suspense>
-        <TopBar />
-        <Navbar />
+        <SiteChrome>
+          <TopBar />
+          <Navbar />
+        </SiteChrome>
         <main className="flex-grow w-full max-w-full overflow-x-hidden">
           {children}
         </main>
-        <Footer />
-        <ScrollToTop />
+        <SiteChrome>
+          <Footer />
+          <ScrollToTop />
+        </SiteChrome>
       </body>
     </html>
   );
