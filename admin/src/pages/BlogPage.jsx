@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
+import { apiClient } from "@/lib/api-client";
 import { Trash2, Edit } from "lucide-react";
 
 export default function BlogPage() {
@@ -7,12 +7,10 @@ export default function BlogPage() {
   const [formData, setFormData] = useState({ title: "", slug: "", content: "", excerpt: "", coverImage: "", author: "Admin", isActive: true });
   const [editingId, setEditingId] = useState(null);
 
-  const token = localStorage.getItem("admin_token");
-  const headers = { Authorization: `Bearer ${token}` };
 
   const fetchBlogs = async () => {
     try {
-      const res = await axios.get("http://localhost:5092/api/v1/blogs", { headers });
+      const res = await apiClient.get("/api/v1/blogs");
       setBlogs(res.data.data);
     } catch (err) {
       console.error(err);
@@ -27,9 +25,9 @@ export default function BlogPage() {
     e.preventDefault();
     try {
       if (editingId) {
-        await axios.put(`http://localhost:5092/api/v1/blogs/${editingId}`, formData, { headers });
+        await apiClient.put(`/api/v1/blogs/${editingId}`, formData);
       } else {
-        await axios.post("http://localhost:5092/api/v1/blogs", formData, { headers });
+        await apiClient.post("/api/v1/blogs", formData);
       }
       setFormData({ title: "", slug: "", content: "", excerpt: "", coverImage: "", author: "Admin", isActive: true });
       setEditingId(null);
@@ -71,7 +69,7 @@ export default function BlogPage() {
               </div>
               <div className="flex gap-2">
                 <button onClick={() => {setFormData(blog); setEditingId(blog.id);}} className="text-blue-600 p-1"><Edit size={18} /></button>
-                <button onClick={async () => { if(confirm("Are you sure?")) { await axios.delete(`http://localhost:5092/api/v1/blogs/${blog.id}`, {headers}); fetchBlogs(); } }} className="text-red-600 p-1"><Trash2 size={18} /></button>
+                <button onClick={async () => { if(confirm("Are you sure?")) { await apiClient.delete(`/api/v1/blogs/${blog.id}`); fetchBlogs(); } }} className="text-red-600 p-1"><Trash2 size={18} /></button>
               </div>
             </div>
           ))}

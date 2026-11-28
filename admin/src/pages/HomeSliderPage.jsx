@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
+import { apiClient } from "@/lib/api-client";
 import { Trash2, Edit } from "lucide-react";
 
 export default function HomeSliderPage() {
@@ -7,12 +7,10 @@ export default function HomeSliderPage() {
   const [formData, setFormData] = useState({ title: "", subtitle: "", imageUrl: "", buttonText: "", buttonLink: "", order: 0, isActive: true });
   const [editingId, setEditingId] = useState(null);
 
-  const token = localStorage.getItem("admin_token");
-  const headers = { Authorization: `Bearer ${token}` };
 
   const fetchSliders = async () => {
     try {
-      const res = await axios.get("http://localhost:5092/api/v1/home-slider", { headers });
+      const res = await apiClient.get("/api/v1/home-slider");
       setSliders(res.data.data);
     } catch (err) {
       console.error(err);
@@ -27,9 +25,9 @@ export default function HomeSliderPage() {
     e.preventDefault();
     try {
       if (editingId) {
-        await axios.put(`http://localhost:5092/api/v1/home-slider/${editingId}`, formData, { headers });
+        await apiClient.put(`/api/v1/home-slider/${editingId}`, formData);
       } else {
-        await axios.post("http://localhost:5092/api/v1/home-slider", formData, { headers });
+        await apiClient.post("/api/v1/home-slider", formData);
       }
       setFormData({ title: "", subtitle: "", imageUrl: "", buttonText: "", buttonLink: "", order: 0, isActive: true });
       setEditingId(null);
@@ -71,7 +69,7 @@ export default function HomeSliderPage() {
               </div>
               <div className="flex gap-2">
                 <button onClick={() => {setFormData(slider); setEditingId(slider.id);}} className="text-blue-600 p-1"><Edit size={18} /></button>
-                <button onClick={async () => { if(confirm("Are you sure?")) { await axios.delete(`http://localhost:5092/api/v1/home-slider/${slider.id}`, {headers}); fetchSliders(); } }} className="text-red-600 p-1"><Trash2 size={18} /></button>
+                <button onClick={async () => { if(confirm("Are you sure?")) { await apiClient.delete(`/api/v1/home-slider/${slider.id}`); fetchSliders(); } }} className="text-red-600 p-1"><Trash2 size={18} /></button>
               </div>
             </div>
           ))}

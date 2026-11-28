@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
+import { apiClient } from "@/lib/api-client";
 import { Trash2, Edit } from "lucide-react";
 
 export default function TeamPage() {
@@ -7,12 +7,10 @@ export default function TeamPage() {
   const [formData, setFormData] = useState({ name: "", role: "", category: "", bio: "", image: "", isLeadership: false });
   const [editingId, setEditingId] = useState(null);
 
-  const token = localStorage.getItem("admin_token");
-  const headers = { Authorization: `Bearer ${token}` };
 
   const fetchTeam = async () => {
     try {
-      const res = await axios.get("http://localhost:5092/api/v1/team", { headers });
+      const res = await apiClient.get("/api/v1/team");
       setTeam(res.data.data);
     } catch (err) {
       console.error(err);
@@ -27,9 +25,9 @@ export default function TeamPage() {
     e.preventDefault();
     try {
       if (editingId) {
-        await axios.put(`http://localhost:5092/api/v1/team/${editingId}`, formData, { headers });
+        await apiClient.put(`/api/v1/team/${editingId}`, formData);
       } else {
-        await axios.post("http://localhost:5092/api/v1/team", formData, { headers });
+        await apiClient.post("/api/v1/team", formData);
       }
       setFormData({ name: "", role: "", category: "", bio: "", image: "", isLeadership: false });
       setEditingId(null);
@@ -47,7 +45,7 @@ export default function TeamPage() {
   const handleDelete = async (id) => {
     if (confirm("Are you sure?")) {
       try {
-        await axios.delete(`http://localhost:5092/api/v1/team/${id}`, { headers });
+        await apiClient.delete(`/api/v1/team/${id}`);
         fetchTeam();
       } catch (err) {
         alert("Error deleting member");
