@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Calendar, Users, Brain, Globe, Activity, MessageSquare } from 'lucide-react';
+import { Calendar, Users, Brain, Globe, Activity, MessageSquare, Quote } from 'lucide-react';
 import { getTeam } from '@/lib/api';
 
 const categories = [
@@ -15,20 +15,90 @@ const categories = [
   { name: 'Speech and Language Therapist', icon: MessageSquare, short: 'Speech & Language' },
 ];
 
-// Clinical team directory page showcasing specialists with interactive segmented tabs and verified profiles
+// Works for dashboard data (position field) and the bundled fallback list (role text)
+const positionOf = (m) => {
+  if (m.position && m.position !== 'member') return m.position;
+  const role = String(m.role || '').toLowerCase();
+  if (role.includes('founder & chairman') || role.startsWith('founder')) return 'founder';
+  if (role.includes('managing director')) return 'managing-director';
+  return 'member';
+};
+
+const paragraphs = (text) => String(text || '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+
+// Large profile block for the founder and the managing director
+const LeaderSection = ({ member, label, reverse }) => {
+  const bio = paragraphs(member.fullBio || member.bio);
+  const specialties = Array.isArray(member.specialties) ? member.specialties : [];
+  return (
+    <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden">
+      <div className={`flex flex-col ${reverse ? 'md:flex-row-reverse' : 'md:flex-row'}`}>
+        <div className="md:w-2/5 bg-gradient-to-br from-primary/10 via-amber-50 to-slate-50 p-6 sm:p-10 flex items-center justify-center">
+          <div className="w-48 h-48 sm:w-64 sm:h-64 rounded-full overflow-hidden border-[6px] border-amber-400 shadow-xl bg-slate-100">
+            <img
+              src={member.image}
+              alt={member.name}
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/assets/img/user.svg';
+              }}
+            />
+          </div>
+        </div>
+        <div className="md:w-3/5 p-6 sm:p-10 space-y-5">
+          <div className="space-y-1.5">
+            <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-secondary bg-amber-100/70 px-3 py-1 rounded-full font-sans">
+              {label}
+            </span>
+            <h2 className="font-sans font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">{member.name}</h2>
+            <p className="text-sm font-semibold text-primary font-sans">{member.role}</p>
+          </div>
+
+          {member.message && (
+            <blockquote className="relative pl-5 border-l-4 border-amber-400 text-slate-800 italic font-sans text-base sm:text-lg leading-relaxed">
+              <Quote className="w-6 h-6 text-amber-400 mb-1" />
+              {member.message}
+            </blockquote>
+          )}
+
+          <div className="space-y-3">
+            {bio.map((p, i) => (
+              <p key={i} className="text-sm sm:text-[15px] text-slate-700 font-sans leading-relaxed">{p}</p>
+            ))}
+          </div>
+
+          {specialties.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {specialties.map((s) => (
+                <span key={s} className="text-xs font-semibold font-sans px-3 py-1.5 rounded-full bg-primary/10 text-primary">{s}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Clinical team directory: founder, managing director, then the filterable therapist grid
 const TeamPage = () => {
   const [activeCategory, setActiveCategory] = useState('All');
   const [team, setTeam] = useState([]);
 
   useEffect(() => {
     getTeam().then((data) => {
-      setTeam(data);
+      setTeam(Array.isArray(data) ? data : []);
     });
   }, []);
 
+  const founder = team.find((m) => positionOf(m) === 'founder');
+  const director = team.find((m) => positionOf(m) === 'managing-director');
+  const members = team.filter((m) => m !== founder && m !== director);
+
   const filteredTeam = activeCategory === 'All'
-    ? team
-    : team.filter((m) => m.category === activeCategory);
+    ? members
+    : members.filter((m) => m.category === activeCategory);
 
   return (
     <>
@@ -38,9 +108,18 @@ const TeamPage = () => {
         breadcrumb={[{ name: 'Meet The Team' }]}
       />
 
-      <section className="py-16 md:py-20 bg-slate-50/70">
+      {(founder || director) && (
+        <section className="pt-14 md:pt-20 bg-slate-50/70">
+          <div className="container mx-auto px-4 sm:px-6 max-w-6xl space-y-8">
+            {founder && <LeaderSection member={founder} label="Founder & Chairman" />}
+            {director && <LeaderSection member={director} label="Managing Director" reverse />}
+          </div>
+        </section>
+      )}
+
+      <section className="py-14 md:py-20 bg-slate-50/70">
         <div className="container mx-auto px-4 sm:px-6">
-          <div className="text-center max-w-3xl mx-auto space-y-4 mb-10">
+          <div className="text-center max-w-3xl mx-auto space-y-4 mb-8 md:mb-10">
             <h2 className="font-flavors text-3xl sm:text-4xl md:text-5xl text-primary tracking-wide">
               Skilled Professional Therapists & Educators
             </h2>
@@ -50,37 +129,41 @@ const TeamPage = () => {
             </p>
           </div>
 
-          <div className="max-w-4xl mx-auto mb-12">
-            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-              {categories.map((cat) => {
-                const Icon = cat.icon;
-                const isActive = activeCategory === cat.name;
-                const count = cat.name === 'All'
-                  ? team.length
-                  : team.filter((m) => m.category === cat.name).length;
+          <div className="max-w-4xl mx-auto mb-10 md:mb-12">
+            {/* One swipeable row on phones, centred wrap on larger screens */}
+            <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex w-max sm:w-auto sm:flex-wrap sm:justify-center gap-2 sm:gap-3">
+                {categories.map((cat) => {
+                  const Icon = cat.icon;
+                  const isActive = activeCategory === cat.name;
+                  const count = cat.name === 'All'
+                    ? members.length
+                    : members.filter((m) => m.category === cat.name).length;
 
-                return (
-                  <button
-                    key={cat.name}
-                    onClick={() => setActiveCategory(cat.name)}
-                    className={`inline-flex items-center space-x-2 px-4 sm:px-5 py-2.5 rounded-full font-sans font-semibold text-xs sm:text-sm transition-all duration-200 cursor-pointer shadow-sm ${
-                      isActive
-                        ? 'bg-primary text-white shadow-md shadow-primary/25 scale-[1.02]'
-                        : 'bg-white text-slate-700 hover:text-primary hover:bg-slate-50 border border-slate-200'
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-primary'}`} />
-                    <span>{cat.name}</span>
-                    <span
-                      className={`text-[11px] px-2 py-0.5 rounded-full font-bold ml-1 ${
-                        isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                  return (
+                    <button
+                      key={cat.name}
+                      onClick={() => setActiveCategory(cat.name)}
+                      className={`shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full font-sans font-semibold text-xs sm:text-sm whitespace-nowrap transition-all duration-200 cursor-pointer ${
+                        isActive
+                          ? 'bg-primary text-white shadow-md shadow-primary/25'
+                          : 'bg-white text-slate-700 hover:text-primary border border-slate-200'
                       }`}
                     >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
+                      <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isActive ? 'text-white' : 'text-primary'}`} />
+                      <span className="sm:hidden">{cat.short}</span>
+                      <span className="hidden sm:inline">{cat.name}</span>
+                      <span
+                        className={`text-[10px] sm:text-[11px] px-1.5 sm:px-2 py-0.5 rounded-full font-bold ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="text-center mt-4 text-xs font-semibold text-slate-500 font-sans">

@@ -8,6 +8,11 @@ const teamSchema = new Schema(
     bio: { type: String, default: "", trim: true },
     image: { type: String, default: "", trim: true },
     isLeadership: { type: Boolean, default: false },
+    // "founder" and "managing-director" get their own sections above the therapist grid
+    position: { type: String, enum: ["founder", "managing-director", "member"], default: "member" },
+    message: { type: String, default: "", trim: true },
+    fullBio: { type: String, default: "", trim: true },
+    specialties: { type: [String], default: [] },
     order: { type: Number, default: 0 },
   },
   {

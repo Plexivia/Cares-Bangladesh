@@ -10,7 +10,13 @@ const CATEGORIES = [
   "Speech and Language Therapist",
 ];
 
-const EMPTY = { name: "", role: "", category: CATEGORIES[3], bio: "", image: "", isLeadership: false, order: 0 };
+const POSITIONS = [
+  { value: "member", label: "Therapist / Team member" },
+  { value: "founder", label: "Founder (own section at top)" },
+  { value: "managing-director", label: "Managing Director (own section)" },
+];
+
+const EMPTY = { name: "", role: "", category: CATEGORIES[3], bio: "", image: "", isLeadership: false, order: 0, position: "member", message: "", fullBio: "", specialties: [] };
 
 // Uploaded images are stored as /uploads/...; the website serves them from its own domain
 const imageSrc = (src) => (src && src.startsWith("/uploads/") ? `${API_BASE_URL}${src}` : src);
@@ -64,6 +70,9 @@ export default function TeamPage() {
     setSaving(true);
     const { id, createdAt, updatedAt, ...payload } = formData;
     payload.order = Number(payload.order) || 0;
+    payload.specialties = String(payload.specialtiesText ?? (payload.specialties || []).join(", "))
+      .split(",").map((x) => x.trim()).filter(Boolean);
+    delete payload.specialtiesText;
     try {
       if (editingId) {
         await apiClient.put(`/api/v1/team/${editingId}`, payload);
@@ -113,7 +122,20 @@ export default function TeamPage() {
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
+            <select className={field} value={formData.position} onChange={(e) => setFormData({ ...formData, position: e.target.value })}>
+              {POSITIONS.map((p) => (
+                <option key={p.value} value={p.value}>{p.label}</option>
+              ))}
+            </select>
             <textarea rows={4} placeholder="Short bio" className={field} value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} />
+
+            {formData.position !== "member" && (
+              <>
+                <textarea rows={3} placeholder="Message / quote (shown in quote marks)" className={field} value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })} />
+                <textarea rows={6} placeholder="Full bio (blank line = new paragraph)" className={field} value={formData.fullBio} onChange={(e) => setFormData({ ...formData, fullBio: e.target.value })} />
+                <input type="text" placeholder="Specialties, comma separated" className={field} value={formData.specialtiesText ?? (formData.specialties || []).join(", ")} onChange={(e) => setFormData({ ...formData, specialtiesText: e.target.value })} />
+              </>
+            )}
 
             <div className="flex items-center gap-3">
               {formData.image ? (
@@ -162,7 +184,7 @@ export default function TeamPage() {
                     {member.isLeadership && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">Leadership</span>}
                   </h4>
                   <p className="text-sm text-gray-600 truncate">{member.role}</p>
-                  <p className="text-xs text-gray-400">{member.category} · order {member.order ?? 0}</p>
+                  <p className="text-xs text-gray-400">{member.position === "founder" ? "Founder section" : member.position === "managing-director" ? "Managing Director section" : member.category} · order {member.order ?? 0}</p>
                 </div>
               </div>
               <div className="flex gap-2 shrink-0">
