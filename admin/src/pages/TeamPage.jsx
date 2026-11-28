@@ -1,17 +1,31 @@
 import { useState, useEffect } from "react";
-import { apiClient } from "@/lib/api-client";
-import { Trash2, Edit } from "lucide-react";
+import { apiClient, API_BASE_URL } from "@/lib/api-client";
+import { Trash2, Edit, Upload, Loader2 } from "lucide-react";
+
+// Same categories as the "Meet The Team" filter tabs on the website
+const CATEGORIES = [
+  "ABA/ Behavior Therapist",
+  "International Supervisors",
+  "Occupational Therapist",
+  "Speech and Language Therapist",
+];
+
+const EMPTY = { name: "", role: "", category: CATEGORIES[3], bio: "", image: "", isLeadership: false, order: 0 };
+
+// Uploaded images are stored as /uploads/...; the website serves them from its own domain
+const imageSrc = (src) => (src && src.startsWith("/uploads/") ? `${API_BASE_URL}${src}` : src);
 
 export default function TeamPage() {
   const [team, setTeam] = useState([]);
-  const [formData, setFormData] = useState({ name: "", role: "", category: "", bio: "", image: "", isLeadership: false });
+  const [formData, setFormData] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null);
-
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const fetchTeam = async () => {
     try {
       const res = await apiClient.get("/api/v1/team");
-      setTeam(res.data.data);
+      setTeam(res.data.data || []);
     } catch (err) {
       console.error(err);
     }
@@ -21,29 +35,58 @@ export default function TeamPage() {
     fetchTeam();
   }, []);
 
+  const resetForm = () => {
+    setFormData(EMPTY);
+    setEditingId(null);
+  };
+
+  const handleUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append("image", file);
+      const res = await apiClient.post("/api/v1/images/upload", body, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setFormData((p) => ({ ...p, image: res.data.data.imageUrl }));
+    } catch (err) {
+      alert("Image upload failed");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
+    const { id, createdAt, updatedAt, ...payload } = formData;
+    payload.order = Number(payload.order) || 0;
     try {
       if (editingId) {
-        await apiClient.put(`/api/v1/team/${editingId}`, formData);
+        await apiClient.put(`/api/v1/team/${editingId}`, payload);
       } else {
-        await apiClient.post("/api/v1/team", formData);
+        await apiClient.post("/api/v1/team", payload);
       }
-      setFormData({ name: "", role: "", category: "", bio: "", image: "", isLeadership: false });
-      setEditingId(null);
+      resetForm();
       fetchTeam();
     } catch (err) {
       alert("Error saving member");
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleEdit = (member) => {
-    setFormData(member);
+    setFormData({ ...EMPTY, ...member });
     setEditingId(member.id);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleDelete = async (id) => {
-    if (confirm("Are you sure?")) {
+    if (confirm("Delete this team member?")) {
       try {
         await apiClient.delete(`/api/v1/team/${id}`);
         fetchTeam();
@@ -53,41 +96,76 @@ export default function TeamPage() {
     }
   };
 
+  const field = "w-full border border-black/15 p-2 rounded-lg text-sm";
+
   return (
     <div>
-      <h2 className="text-2xl font-bold mb-6">Manage Our Team</h2>
+      <h2 className="text-2xl font-bold mb-1">Manage Our Team</h2>
+      <p className="text-sm text-gray-500 mb-6">Changes show on the website's Meet The Team page within about a minute.</p>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="md:col-span-1 bg-white p-4 rounded shadow h-fit">
+        <div className="md:col-span-1 bg-white p-4 rounded-xl shadow h-fit">
           <h3 className="font-bold mb-4">{editingId ? "Edit Member" : "Add Member"}</h3>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <input required type="text" placeholder="Name" className="w-full border p-2 rounded" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
-            <input required type="text" placeholder="Role" className="w-full border p-2 rounded" value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} />
-            <input type="text" placeholder="Category" className="w-full border p-2 rounded" value={formData.category} onChange={(e) => setFormData({...formData, category: e.target.value})} />
-            <textarea placeholder="Bio" className="w-full border p-2 rounded" value={formData.bio} onChange={(e) => setFormData({...formData, bio: e.target.value})} />
-            <input type="text" placeholder="Image URL" className="w-full border p-2 rounded" value={formData.image} onChange={(e) => setFormData({...formData, image: e.target.value})} />
-            <label className="flex items-center space-x-2">
-              <input type="checkbox" checked={formData.isLeadership} onChange={(e) => setFormData({...formData, isLeadership: e.target.checked})} />
-              <span>Is Leadership?</span>
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <input required type="text" placeholder="Name" className={field} value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} />
+            <input required type="text" placeholder="Designation / Role" className={field} value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} />
+            <select className={field} value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })}>
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <textarea rows={4} placeholder="Short bio" className={field} value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} />
+
+            <div className="flex items-center gap-3">
+              {formData.image ? (
+                <img src={imageSrc(formData.image)} alt="" className="w-14 h-14 rounded-full object-cover border" />
+              ) : (
+                <div className="w-14 h-14 rounded-full bg-gray-100 border" />
+              )}
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-black/15 text-sm cursor-pointer hover:bg-gray-50">
+                {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+                <span>{uploading ? "Uploading..." : "Upload photo"}</span>
+                <input type="file" accept="image/*" className="hidden" onChange={handleUpload} disabled={uploading} />
+              </label>
+            </div>
+
+            <label className="block text-xs text-gray-500">
+              Display order (lower shows first)
+              <input type="number" className={`${field} mt-1`} value={formData.order} onChange={(e) => setFormData({ ...formData, order: e.target.value })} />
+            </label>
+            <label className="flex items-center space-x-2 text-sm">
+              <input type="checkbox" checked={formData.isLeadership} onChange={(e) => setFormData({ ...formData, isLeadership: e.target.checked })} />
+              <span>Leadership</span>
             </label>
             <div className="flex gap-2">
-              <button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded flex-1">Save</button>
+              <button type="submit" disabled={saving || uploading} className="bg-primary text-white px-4 py-2 rounded-lg flex-1 disabled:opacity-60">
+                {saving ? "Saving..." : "Save"}
+              </button>
               {editingId && (
-                <button type="button" onClick={() => { setEditingId(null); setFormData({name: "", role: "", category: "", bio: "", image: "", isLeadership: false}) }} className="bg-gray-300 px-4 py-2 rounded">Cancel</button>
+                <button type="button" onClick={resetForm} className="bg-gray-200 px-4 py-2 rounded-lg">Cancel</button>
               )}
             </div>
           </form>
         </div>
-        <div className="md:col-span-2 space-y-4">
-          {team.map(member => (
-            <div key={member.id} className="bg-white p-4 rounded shadow flex items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <img src={member.image || 'https://via.placeholder.com/50'} alt={member.name} className="w-12 h-12 rounded-full object-cover" />
-                <div>
-                  <h4 className="font-bold">{member.name} {member.isLeadership && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">Leadership</span>}</h4>
-                  <p className="text-sm text-gray-600">{member.role}</p>
+        <div className="md:col-span-2 space-y-3">
+          {team.length === 0 && <p className="text-sm text-gray-500">No team members yet.</p>}
+          {team.map((member) => (
+            <div key={member.id} className="bg-white p-4 rounded-xl shadow flex items-center justify-between gap-4">
+              <div className="flex items-center gap-4 min-w-0">
+                {member.image ? (
+                  <img src={imageSrc(member.image)} alt={member.name} className="w-12 h-12 rounded-full object-cover shrink-0" />
+                ) : (
+                  <div className="w-12 h-12 rounded-full bg-gray-100 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <h4 className="font-bold truncate">
+                    {member.name}{" "}
+                    {member.isLeadership && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">Leadership</span>}
+                  </h4>
+                  <p className="text-sm text-gray-600 truncate">{member.role}</p>
+                  <p className="text-xs text-gray-400">{member.category} · order {member.order ?? 0}</p>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 shrink-0">
                 <button onClick={() => handleEdit(member)} className="text-blue-600 p-1"><Edit size={18} /></button>
                 <button onClick={() => handleDelete(member.id)} className="text-red-600 p-1"><Trash2 size={18} /></button>
               </div>

@@ -89,7 +89,8 @@ export const getTeam = async () => {
     if (!res.ok) return fallbackTeam;
     const json = await res.json();
     if (json.status === 'success' && Array.isArray(json.data)) {
-      return json.data.length > 0 ? json.data : fallbackTeam;
+      // The dashboard is the source of truth: show exactly what it holds
+      return json.data;
     }
     return fallbackTeam;
   } catch (err) {
