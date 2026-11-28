@@ -107,11 +107,12 @@ const Navbar = ({ onOpenBookTour }) => {
                           href={`/${prog.slug}`}
                           className="flex items-center space-x-3 p-2 rounded-2xl bg-slate-50/60 hover:bg-amber-50/60 border border-slate-100/90 hover:border-amber-200 transition-all duration-200 group/item"
                         >
-                          <div className="w-13 h-13 rounded-xl overflow-hidden shrink-0 border border-slate-200/80 bg-slate-100 relative shadow-2xs">
+                          {/* Fixed thumb size; the background shows if the banner image is missing */}
+                          <div className="w-[52px] h-[52px] rounded-xl overflow-hidden shrink-0 border border-slate-200/80 bg-slate-100 bg-[url('/assets/img/values.jpg')] bg-cover bg-center relative shadow-sm">
                             <img
                               src={prog.bannerImage}
-                              alt={prog.title}
-                              className="w-full h-full object-cover group-hover/item:scale-110 transition-transform duration-300"
+                              alt=""
+                              className="w-full h-full object-cover text-[0px] group-hover/item:scale-110 transition-transform duration-300"
                               onError={(e) => {
                                 e.currentTarget.onerror = null;
                                 e.currentTarget.src = '/assets/img/values.jpg';
