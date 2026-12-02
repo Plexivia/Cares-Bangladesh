@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { MapPin, Phone, Mail, Clock, Send, CheckCircle2, Sparkles } from 'lucide-react';
 import siteConfig from '@/data/siteConfig.json';
+import { trackMetaLead } from '@/lib/metaPixel';
 
 // Specialized location and direct contact page with interactive inquiry form
 const LocationPage = () => {
@@ -18,6 +19,10 @@ const LocationPage = () => {
     e.preventDefault();
     setLoading(true);
     setTimeout(() => {
+      trackMetaLead({
+        content_name: form.subject || 'Contact Inquiry',
+        content_category: 'location-contact-form',
+      });
       setLoading(false);
       setSubmitted(true);
     }, 600);

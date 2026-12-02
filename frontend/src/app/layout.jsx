@@ -7,8 +7,10 @@ import Footer from '@/components/layout/Footer';
 import PagePreloader from '@/components/shared/PagePreloader';
 import ScrollToTop from '@/components/shared/ScrollToTop';
 import SiteChrome from '@/components/layout/SiteChrome';
+import MetaPixel from '@/components/shared/MetaPixel';
 import siteConfig from '@/data/siteConfig.json';
 import seoMetadata from '@/data/seoMetadata.json';
+import { getMetaPixelId } from '@/lib/metaPixel';
 
 const flavors = Flavors({
   weight: ['400'],
@@ -84,6 +86,7 @@ export const generateMetadata = async () => {
 const RootLayout = async ({ children }) => {
   const branding = await getBranding();
   const favicon = branding.faviconUrl || '/uploads/2024/08/site_icon-removebg-preview.png';
+  const metaPixelId = getMetaPixelId();
 
   return (
     <html lang="en" className={`${flavors.variable} ${loveYaSister.variable} ${montserrat.variable}`}>
@@ -91,6 +94,7 @@ const RootLayout = async ({ children }) => {
         <link rel="icon" href={favicon} sizes="any" />
       </head>
       <body className="font-sans antialiased min-h-screen flex flex-col bg-white text-slate-800 selection:bg-accent selection:text-primary">
+        <MetaPixel pixelId={metaPixelId} />
         <Suspense fallback={null}>
           <PagePreloader />
         </Suspense>

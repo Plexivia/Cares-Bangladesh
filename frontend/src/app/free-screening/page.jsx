@@ -1,332 +1,467 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { submitInquiry } from '@/lib/api';
+import { trackMetaLead } from '@/lib/metaPixel';
+import './screening.css';
 
-// ok: false = we do not take leads for this choice; the form shows a polite message instead of "পরবর্তী"
-const LOCATIONS = [
-  { value: 'dhaka', label: 'ঢাকায় থাকি', ok: true },
-  { value: 'outside', label: 'ঢাকার বাইরে থাকি', ok: false },
+/* =========================================================
+   CONFIG: edit these
+   ========================================================= */
+const CONFIG = {
+  // Floating WhatsApp button (country code + number, no +)
+  whatsapp: '8801765498585',
+  // Where "ফিরে যান" sends people when there is no browser history (e.g. opened from a Meta ad)
+  backUrl: 'https://www.facebook.com/',
+  messages: {
+    outside: 'আমাদের সেন্টার বর্তমানে শুধু ঢাকার বাসাবো, সবুজবাগ ও আশেপাশের এলাকায় সেবা দিচ্ছে। তাই এই মুহূর্তে আপনার এলাকায় সেবা দিতে পারছি না।',
+    area: 'আমাদের সেন্টার বাসাবো, সবুজবাগ থানায়। আপনার এলাকা থেকে নিয়মিত থেরাপিতে আসা কষ্টকর হতে পারে, তাই এই মুহূর্তে আমরা কাছাকাছি এলাকার পরিবারদের অগ্রাধিকার দিচ্ছি।',
+    age: 'আমাদের বর্তমান প্রোগ্রামগুলো ১ থেকে ১২ বছর বয়সী শিশুদের জন্য। আপনার আগ্রহের জন্য ধন্যবাদ।',
+  },
+};
+
+// ok: false = not eligible; shows the notice instead of the Next button
+const CITIES = [
+  { value: 'dhaka', label: 'ঢাকা' },
+  { value: 'outside', label: 'ঢাকার বাইরে', ok: false },
 ];
-
 const AREAS = [
-  { value: 'basabo-sabujbag-khilgaon', label: 'বাসাবো / সবুজবাগ / খিলগাঁও', ok: true },
-  { value: 'mugda-manikNagar-goran', label: 'মুগদা / মানিকনগর / গোরান', ok: true },
-  { value: 'motijheel-shantinagar-malibagh', label: 'মতিঝিল / শান্তিনগর / মালিবাগ', ok: true },
-  { value: 'far', label: 'ঢাকার অন্য এলাকা (দূরে)', ok: false },
+  { value: 'basabo', label: 'বাসাবো / সবুজবাগ / মুগদা', sub: 'সেন্টারের একদম কাছে' },
+  { value: 'khilgaon', label: 'খিলগাঁও / গোড়ান / মালিবাগ / রামপুরা' },
+  { value: 'motijheel', label: 'মতিঝিল / শাহজাহানপুর / যাত্রাবাড়ী / মানিকনগর' },
+  { value: 'other_dhaka', label: 'ঢাকার অন্য কোনো এলাকা', ok: false },
 ];
-
-const AGE_GROUPS = [
-  { value: '1-2', label: '১–২ বছর', ok: true },
-  { value: '3-6', label: '৩–৬ বছর', ok: true },
-  { value: '7-12', label: '৭–১২ বছর', ok: true },
+const AGES = [
+  { value: '1-2', label: '১–২ বছর' },
+  { value: '3-6', label: '৩–৬ বছর' },
+  { value: '7-12', label: '৭–১২ বছর' },
   { value: 'other', label: 'অন্য বয়স', ok: false },
 ];
-
 const PROBLEMS = [
-  'কথা দেরিতে বলছে / স্পষ্ট নয়',
-  'চোখে চোখ রাখে না / ডাকলে সাড়া দেয় না',
-  'অতিরিক্ত চঞ্চল / মনোযোগ কম',
-  'হাতের কাজ বা চলাফেরায় দুর্বলতা',
-  'খাওয়া নিয়ে সমস্যা',
+  { value: 'speech', icon: '🗣️', label: 'কথা বলে না বা খুব কম বলে' },
+  { value: 'response', icon: '👀', label: 'ডাকলে সাড়া দেয় না / চোখে চোখ রাখে না' },
+  { value: 'daily', icon: '🥄', label: 'দৈনন্দিন কাজ নিজে করতে পারে না', sub: 'খাওয়া, জামা পরা, টয়লেট ইত্যাদি' },
+  { value: 'behavior', icon: '⚡', label: 'অতিরিক্ত চঞ্চল / জেদ বা আচরণে সমস্যা' },
+  { value: 'focus', icon: '🎯', label: 'মনোযোগ কম / বসে থাকতে পারে না' },
+  { value: 'other', icon: '✏️', label: 'অন্য সমস্যা' },
 ];
-const OTHER_PROBLEM = 'অন্য সমস্যা';
+const STEP_NAMES = { 1: 'লোকেশন ও বয়স', 2: 'শিশুর তথ্য', 3: 'যোগাযোগ' };
+const SCREENING_DETAILS = [
+  {
+    title: 'অভিজ্ঞ প্রফেশনালদের সরাসরি চেকআপ',
+    desc: 'আমাদের স্পিচ, অকুপেশনাল ও আচরণ (ABA) থেরাপি বিশেষজ্ঞরা সরাসরি আপনার শিশুর কথা বলা, মনোযোগ, আচরণ ও দৈনন্দিন দক্ষতা পর্যবেক্ষণ করবেন।',
+  },
+  {
+    title: 'কোনো ফি বা বাধ্যবাধকতা নেই',
+    desc: 'এই প্রাথমিক স্ক্রিনিং ও কনসালটেশন সম্পূর্ণ ফ্রি। চেকআপের পর থেরাপি নেওয়ার কোনো বাধ্যবাধকতা নেই।',
+  },
+  {
+    title: 'স্পষ্ট ধারণা ও পরবর্তী গাইডলাইন',
+    desc: 'শিশুর বর্তমান অবস্থা বুঝে বাসায় কী করবেন এবং বিশেষজ্ঞ সহায়তা প্রয়োজন কি না, সে বিষয়ে স্পষ্ট পরামর্শ দেওয়া হবে।',
+  },
+];
 
-const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
-const toBn = (n) => String(n).replace(/\d/g, (d) => BN_DIGITS[d]);
-const toEn = (s) => String(s).replace(/[০-৯]/g, (d) => BN_DIGITS.indexOf(d));
-const cleanPhone = (raw) => {
-  let p = toEn(raw).replace(/[^\d]/g, '');
+const BN = '০১২৩৪৫৬৭৮৯';
+const bn = (n) => String(n).replace(/\d/g, (d) => BN[d]);
+const toEn = (s) => String(s).replace(/[০-৯]/g, (d) => BN.indexOf(d));
+const normPhone = (v) => {
+  let p = toEn(v).replace(/[^\d]/g, '');
   if (p.startsWith('880')) p = p.slice(2);
+  else if (p.startsWith('88')) p = p.slice(2);
   return p;
 };
-const isValidPhone = (p) => /^01[3-9]\d{8}$/.test(p);
+const phoneOk = (v) => /^01[3-9]\d{8}$/.test(normPhone(v));
+const find = (list, v) => list.find((x) => x.value === v);
 
-const MESSAGES = {
-  outside: 'দুঃখিত, এই মুহূর্তে আমরা শুধু ঢাকায় সরাসরি সেবা দিচ্ছি। ঢাকায় এলে আমাদের সাথে যোগাযোগ করবেন।',
-  far: 'দুঃখিত, আপাতত আমরা বাসাবো ও আশেপাশের এলাকা থেকেই ফ্রি স্ক্রিনিং নিচ্ছি।',
-  other: 'দুঃখিত, এই ফ্রি স্ক্রিনিং ১ থেকে ১২ বছরের শিশুদের জন্য।',
-};
-
-// Read UTM / fbclid once so they travel with the lead
-const readTracking = () => {
-  if (typeof window === 'undefined') return {};
-  const q = new URLSearchParams(window.location.search);
-  const keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid'];
-  return keys.reduce((acc, k) => (q.get(k) ? { ...acc, [k]: q.get(k) } : acc), {});
-};
-
-const Choice = ({ active, onClick, children, multi }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className={`w-full text-left flex items-center gap-3 px-4 py-3.5 rounded-2xl border-2 transition-all text-[15px] font-medium ${
-      active ? 'border-primary bg-primary/5 text-primary' : 'border-slate-200 bg-white text-slate-800 hover:border-primary/40'
-    }`}
-  >
-    <span
-      className={`shrink-0 w-5 h-5 flex items-center justify-center border-2 ${multi ? 'rounded-md' : 'rounded-full'} ${
-        active ? 'border-primary bg-primary text-white' : 'border-slate-300'
-      }`}
-    >
-      {active && <span className="text-[11px] leading-none">✓</span>}
-    </span>
-    <span>{children}</span>
-  </button>
+const Tick = () => (
+  <span className="tick">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5"><path d="M20 6 9 17l-5-5" /></svg>
+  </span>
+);
+const Check = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M20 6 9 17l-5-5" /></svg>
 );
 
-const Question = ({ title, children }) => (
-  <div className="space-y-2.5 animate-[fadeIn_.25s_ease]">
-    <h3 className="font-semibold text-slate-900 text-base">{title}</h3>
-    <div className="grid gap-2.5">{children}</div>
-  </div>
+// One radio/checkbox option card
+const Opt = ({ type = 'radio', name, value, checked, onChange, children }) => (
+  <label className="opt">
+    <input type={type} name={name} value={value} checked={checked} onChange={onChange} />
+    <span className="opt-body">
+      <Tick />
+      {children}
+    </span>
+  </label>
 );
 
 export default function FreeScreeningPage() {
   const [step, setStep] = useState(1);
-  const [location, setLocation] = useState('');
+  const [city, setCity] = useState('');
   const [area, setArea] = useState('');
   const [ageGroup, setAgeGroup] = useState('');
   const [problems, setProblems] = useState([]);
-  const [otherText, setOtherText] = useState('');
+  const [problemText, setProblemText] = useState('');
   const [childName, setChildName] = useState('');
-  const [years, setYears] = useState('');
-  const [months, setMonths] = useState('');
-  const [parentName, setParentName] = useState('');
+  const [ageYears, setAgeYears] = useState('');
+  const [ageMonths, setAgeMonths] = useState('');
+  const [guardianName, setGuardianName] = useState('');
   const [phone, setPhone] = useState('');
-  const [error, setError] = useState('');
+  const [honeypot, setHoneypot] = useState('');
+  const [errors, setErrors] = useState({});
+  const [sendError, setSendError] = useState('');
   const [sending, setSending] = useState(false);
-  const [done, setDone] = useState(false);
-  const [tracking, setTracking] = useState({});
 
-  useEffect(() => setTracking(readTracking()), []);
-  useEffect(() => {
-    setError('');
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [step]);
+  const cardRef = useRef(null);
+  const areaRef = useRef(null);
+  const ageRef = useRef(null);
+  const noticeRef = useRef(null);
+  const otherRef = useRef(null);
 
-  const pick = (list, v) => list.find((x) => x.value === v);
+  // Step 1: which questions are visible and whether the visitor is eligible
+  const s1 = useMemo(() => {
+    if (!city) return { show: [], done: false };
+    if (find(CITIES, city)?.ok === false) return { show: [], stop: 'outside' };
+    if (!area) return { show: ['area'], done: false };
+    if (find(AREAS, area)?.ok === false) return { show: ['area'], stop: 'area' };
+    if (!ageGroup) return { show: ['area', 'age'], done: false };
+    if (find(AGES, ageGroup)?.ok === false) return { show: ['area', 'age'], stop: 'age' };
+    return { show: ['area', 'age'], done: true };
+  }, [city, area, ageGroup]);
 
-  // Which polite stop message to show on step 1, if any
-  const stopReason = useMemo(() => {
-    if (location && !pick(LOCATIONS, location).ok) return 'outside';
-    if (area && !pick(AREAS, area).ok) return 'far';
-    if (ageGroup && !pick(AGE_GROUPS, ageGroup).ok) return 'other';
-    return '';
-  }, [location, area, ageGroup]);
+  // Gently bring a newly revealed question (or the notice) into view
+  const scrollSoon = (ref) => setTimeout(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+  useEffect(() => { if (s1.stop) scrollSoon(noticeRef); }, [s1.stop]);
 
-  const step1Ready = location === 'dhaka' && area && ageGroup && !stopReason;
-
-  const yearOptions = useMemo(() => {
-    const ranges = { '1-2': [1, 2], '3-6': [3, 6], '7-12': [7, 12] };
-    const [a, b] = ranges[ageGroup] || [1, 12];
-    return Array.from({ length: b - a + 1 }, (_, i) => a + i);
-  }, [ageGroup]);
-
-  const toggleProblem = (p) =>
-    setProblems((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
-
-  const resetStep1 = () => {
-    setLocation('');
-    setArea('');
-    setAgeGroup('');
+  const goTo = (n) => {
+    setStep(n);
+    setErrors({});
+    setTimeout(() => cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
   };
 
-  const nextFromStep2 = () => {
-    if (problems.length === 0) return setError('অন্তত একটি সমস্যা বাছাই করুন।');
-    if (problems.includes(OTHER_PROBLEM) && !otherText.trim()) return setError('অন্য সমস্যাটি সংক্ষেপে লিখুন।');
-    if (!childName.trim()) return setError('বাচ্চার নাম লিখুন।');
-    if (years === '' || months === '') return setError('বাচ্চার বয়স (বছর ও মাস) বাছাই করুন।');
-    setStep(3);
+  const pickCity = (v) => {
+    setCity(v);
+    if (v === 'outside') { setArea(''); setAgeGroup(''); }
+    else if (!area) scrollSoon(areaRef);
+  };
+  const pickArea = (v) => {
+    const wasEmpty = !area;
+    setArea(v);
+    if (wasEmpty && find(AREAS, v)?.ok !== false) scrollSoon(ageRef);
+  };
+  const toggleProblem = (v) => {
+    setProblems((prev) => (prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v]));
+    setErrors((e) => ({ ...e, problem: false }));
+    if (v === 'other' && !problems.includes('other')) setTimeout(() => otherRef.current?.focus(), 50);
   };
 
-  const submit = async (e) => {
-    e.preventDefault();
-    const p = cleanPhone(phone);
-    if (!parentName.trim()) return setError('আপনার নাম লিখুন।');
-    if (!isValidPhone(p)) return setError('সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন ০১৭XXXXXXXX)।');
-    setError('');
+  const goBackOut = () => {
+    if (window.history.length > 1) window.history.back();
+    else window.location.href = CONFIG.backUrl;
+  };
+
+  const otherOnly = problems.includes('other') && !problemText.trim() && problems.length === 1;
+
+  const validate = (n) => {
+    const e = {};
+    if (n === 2) {
+      if (problems.length === 0 || otherOnly) e.problem = true;
+      if (childName.trim().length < 2) e.childName = true;
+      if (ageYears === '') e.childAge = true;
+    }
+    if (n === 3) {
+      if (guardianName.trim().length < 2) e.guardianName = true;
+      if (!phoneOk(phone)) e.phone = true;
+    }
+    setErrors(e);
+    if (Object.keys(e).length) {
+      setTimeout(() => document.querySelector('.fs .has-err')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30);
+      return false;
+    }
+    return true;
+  };
+
+  const submitLead = async () => {
+    if (honeypot) return; // bot
     setSending(true);
-
-    const problemList = problems.map((x) => (x === OTHER_PROBLEM ? `${OTHER_PROBLEM}: ${otherText.trim()}` : x));
-    const areaLabel = pick(AREAS, area)?.label || '';
+    setSendError('');
+    const params = new URLSearchParams(window.location.search);
+    const tracking = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'fbclid']
+      .filter((k) => params.get(k))
+      .map((k) => `${k}=${params.get(k)}`)
+      .join('&');
+    const problemLabels = problems.map((v) => find(PROBLEMS, v).label);
     const notes = [
-      `এলাকা: ${areaLabel}`,
-      `বয়সের গ্রুপ: ${pick(AGE_GROUPS, ageGroup)?.label || ''}`,
-      `সমস্যা: ${problemList.join(', ')}`,
-      Object.keys(tracking).length ? `Tracking: ${Object.entries(tracking).map(([k, v]) => `${k}=${v}`).join('&')}` : '',
+      `শহর: ${find(CITIES, city)?.label || ''}`,
+      `এলাকা: ${find(AREAS, area)?.label || ''}`,
+      `বয়সের গ্রুপ: ${find(AGES, ageGroup)?.label || ''}`,
+      `সমস্যা: ${problemLabels.join(', ')}`,
+      problemText.trim() ? `অন্য সমস্যা: ${problemText.trim()}` : '',
+      tracking ? `Tracking: ${tracking}` : '',
     ].filter(Boolean).join('\n');
 
     const res = await submitInquiry({
-      parentName: parentName.trim(),
+      parentName: guardianName.trim(),
       childName: childName.trim(),
-      childAge: `${years} বছর ${months} মাস`,
-      phone: p,
+      childAge: `${ageYears} বছর ${ageMonths || 0} মাস`,
+      phone: `+88${normPhone(phone)}`,
       service: 'Free Screening',
       notes,
-      source: tracking.utm_source ? `free-screening (${tracking.utm_source})` : 'free-screening',
+      source: params.get('utm_source') ? `free-screening (${params.get('utm_source')})` : 'free-screening',
     });
-
     setSending(false);
-    if (!res.success) return setError('দুঃখিত, পাঠানো যায়নি। আবার চেষ্টা করুন।');
-
-    if (typeof window !== 'undefined' && typeof window.fbq === 'function') {
-      window.fbq('track', 'Lead', { content_name: 'Free Screening' });
+    if (!res.success) {
+      setErrors({ phone: true });
+      setSendError('পাঠানো যায়নি — ইন্টারনেট চেক করে আবার চেষ্টা করুন');
+      return;
     }
-    setDone(true);
+    trackMetaLead({
+      content_name: 'Free Screening',
+      content_category: 'free-screening',
+    });
+    goTo('done');
   };
 
-  const field = 'w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 bg-white text-[15px] focus:outline-none focus:border-primary';
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    if (step === 1) { if (s1.done) goTo(2); return; }
+    if (!validate(step)) return;
+    if (step < 3) { goTo(step + 1); return; }
+    await submitLead();
+  };
+
+  const isDone = step === 'done';
+  const err = (k) => (errors[k] ? ' has-err' : '');
 
   return (
-    <div
-      className="min-h-screen bg-gradient-to-b from-amber-50 via-white to-primary/5 py-6 sm:py-10 px-4"
-      style={{ fontFamily: 'var(--font-bn), sans-serif' }}
-    >
-      <style>{'@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'}</style>
-      <div className="max-w-md mx-auto">
-        <div className="text-center mb-5">
-          <img src="/uploads/2024/08/site_icon-removebg-preview.png" alt="Cares Bangladesh" className="h-12 mx-auto mb-2" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-          <h1 className="text-2xl sm:text-[28px] font-extrabold text-primary leading-snug" style={{ fontFamily: 'var(--font-bn-head), var(--font-bn), sans-serif' }}>
-            আপনার শিশুর জন্য ফ্রি স্ক্রিনিং
-          </h1>
-          <p className="text-slate-600 text-sm mt-1.5">কথা, আচরণ বা বিকাশ নিয়ে চিন্তিত? ৩টি সহজ ধাপে বুক করুন।</p>
+    <div className="fs">
+      <div className="bg-deco" aria-hidden="true"><span className="b1" /><span className="b2" /><span className="b3" /></div>
+
+      <div className="wrap">
+        {/* Brand (intentionally no menu / links: keep the visitor focused) */}
+        <div className="brand">
+          <img src="/assets/img/logo.png" alt="Cares Bangladesh" className="brand-logo" />
+          <div className="brand-sub brand-sub-side">শিশু থেরাপি ও<br />ডেভেলপমেন্ট সেন্টার</div>
         </div>
 
-        <div className="bg-white rounded-3xl shadow-xl shadow-primary/5 border border-slate-100 p-5 sm:p-6">
-          {done ? (
-            <div className="text-center py-6 space-y-3">
-              <div className="w-16 h-16 mx-auto rounded-full bg-green-100 text-green-600 flex items-center justify-center text-3xl">✓</div>
-              <h2 className="text-xl font-bold text-slate-900" style={{ fontFamily: 'var(--font-bn-head), var(--font-bn), sans-serif' }}>ধন্যবাদ, {parentName.trim()}!</h2>
-              <p className="text-slate-600 text-[15px] leading-relaxed">
-                আপনার বুকিং পেয়েছি। ২৪ ঘণ্টার মধ্যে আমাদের টিম <span className="font-semibold">{toBn(cleanPhone(phone))}</span> নম্বরে কল করে সময় ঠিক করবে।
-              </p>
+        {!isDone && (
+          <section className="hero">
+            <span className="badge">সম্পূর্ণ ফ্রি</span>
+            <h1>আপনার শিশুর জন্য <em>ফ্রি স্ক্রিনিং</em> ও কনসালটেশন</h1>
+            <p>আমাদের অভিজ্ঞ প্রফেশনালদের দিয়ে আপনার শিশুর সম্পূর্ণ ফ্রি চেকআপ ও পরামর্শ — মাত্র ৩টি ছোট ধাপ, ১ মিনিটেরও কম সময় লাগবে।</p>
+            <ul className="perks">
+              {['স্পিচ ও ল্যাঙ্গুয়েজ থেরাপি', 'অকুপেশনাল থেরাপি', 'ABA (আচরণ) থেরাপি', 'প্রি-স্কুল'].map((p) => (
+                <li key={p}><Check />{p}</li>
+              ))}
+            </ul>
+            <div className="center-pill">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" /></svg>
+              <div><b>আমাদের সেন্টার</b><span>ঝিনুক, বাসাবো, সবুজবাগ থানা, ঢাকা</span></div>
             </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-2 mb-5">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? 'bg-primary' : 'bg-slate-200'}`} />
-                ))}
-              </div>
-              <p className="text-xs font-semibold text-slate-500 mb-4">ধাপ {toBn(step)} / ৩</p>
+          </section>
+        )}
 
-              {step === 1 && (
-                <div className="space-y-6">
-                  <Question title="আপনি কোথায় থাকেন?">
-                    {LOCATIONS.map((o) => (
-                      <Choice key={o.value} active={location === o.value} onClick={() => { setLocation(o.value); setArea(''); setAgeGroup(''); }}>
-                        {o.label}
-                      </Choice>
-                    ))}
-                  </Question>
-
-                  {location === 'dhaka' && (
-                    <Question title="ঢাকার কোন এলাকায়?">
-                      {AREAS.map((o) => (
-                        <Choice key={o.value} active={area === o.value} onClick={() => { setArea(o.value); setAgeGroup(''); }}>
-                          {o.label}
-                        </Choice>
-                      ))}
-                    </Question>
-                  )}
-
-                  {location === 'dhaka' && area && pick(AREAS, area).ok && (
-                    <Question title="বাচ্চার বয়স কত?">
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {AGE_GROUPS.map((o) => (
-                          <Choice key={o.value} active={ageGroup === o.value} onClick={() => setAgeGroup(o.value)}>
-                            {o.label}
-                          </Choice>
-                        ))}
-                      </div>
-                    </Question>
-                  )}
-
-                  {stopReason ? (
-                    <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-3">
-                      <p className="text-[15px] text-amber-900 leading-relaxed">{MESSAGES[stopReason]}</p>
-                      <button type="button" onClick={resetStep1} className="w-full py-3 rounded-2xl border-2 border-amber-300 text-amber-900 font-semibold">
-                        ফিরে যান
-                      </button>
-                    </div>
-                  ) : (
-                    step1Ready && (
-                      <button type="button" onClick={() => setStep(2)} className="w-full py-4 rounded-2xl bg-primary text-white font-bold text-base shadow-lg shadow-primary/25">
-                        পরবর্তী →
-                      </button>
-                    )
-                  )}
-                </div>
-              )}
-
-              {step === 2 && (
-                <div className="space-y-6">
-                  <Question title="কোন বিষয়গুলো নিয়ে চিন্তিত? (একাধিক বাছতে পারেন)">
-                    {[...PROBLEMS, OTHER_PROBLEM].map((p) => (
-                      <Choice key={p} multi active={problems.includes(p)} onClick={() => toggleProblem(p)}>
-                        {p}
-                      </Choice>
-                    ))}
-                    {problems.includes(OTHER_PROBLEM) && (
-                      <textarea rows={2} className={field} placeholder="সমস্যাটি সংক্ষেপে লিখুন" value={otherText} onChange={(e) => setOtherText(e.target.value)} />
-                    )}
-                  </Question>
-
-                  <Question title="বাচ্চার নাম">
-                    <input className={field} value={childName} onChange={(e) => setChildName(e.target.value)} placeholder="যেমন: আরিয়ান" />
-                  </Question>
-
-                  <Question title="বাচ্চার সঠিক বয়স">
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <select className={field} value={years} onChange={(e) => setYears(e.target.value)}>
-                        <option value="">বছর</option>
-                        {yearOptions.map((y) => (
-                          <option key={y} value={y}>{toBn(y)} বছর</option>
-                        ))}
-                      </select>
-                      <select className={field} value={months} onChange={(e) => setMonths(e.target.value)}>
-                        <option value="">মাস</option>
-                        {Array.from({ length: 12 }, (_, m) => (
-                          <option key={m} value={m}>{toBn(m)} মাস</option>
-                        ))}
-                      </select>
-                    </div>
-                  </Question>
-
-                  {error && <p className="text-sm text-red-600">{error}</p>}
-                  <div className="flex gap-2.5">
-                    <button type="button" onClick={() => setStep(1)} className="px-5 py-4 rounded-2xl border-2 border-slate-200 font-semibold text-slate-700">←</button>
-                    <button type="button" onClick={nextFromStep2} className="flex-1 py-4 rounded-2xl bg-primary text-white font-bold text-base shadow-lg shadow-primary/25">
-                      পরবর্তী →
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {step === 3 && (
-                <form onSubmit={submit} className="space-y-6">
-                  <Question title="অভিভাবকের নাম">
-                    <input className={field} value={parentName} onChange={(e) => setParentName(e.target.value)} placeholder="আপনার নাম" autoComplete="name" />
-                  </Question>
-                  <Question title="মোবাইল নম্বর">
-                    <input className={field} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="০১XXXXXXXXX" inputMode="tel" autoComplete="tel" />
-                  </Question>
-
-                  {error && <p className="text-sm text-red-600">{error}</p>}
-                  <div className="flex gap-2.5">
-                    <button type="button" onClick={() => setStep(2)} className="px-5 py-4 rounded-2xl border-2 border-slate-200 font-semibold text-slate-700">←</button>
-                    <button type="submit" disabled={sending} className="flex-1 py-4 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-base shadow-lg shadow-amber-500/30 disabled:opacity-60">
-                      {sending ? 'পাঠানো হচ্ছে...' : 'ফ্রি স্ক্রিনিং বুক করুন'}
-                    </button>
-                  </div>
-                  <p className="text-xs text-center text-slate-500">আপনার তথ্য শুধু যোগাযোগের জন্য ব্যবহার হবে।</p>
-                </form>
-              )}
-            </>
+        <main className="card" ref={cardRef}>
+          {!isDone && (
+            <div className="progress">
+              <div className="progress-top"><b>ধাপ {bn(step)} / ৩</b><span>{STEP_NAMES[step]}</span></div>
+              <div className="bars">{[1, 2, 3].map((n) => <i key={n} className={n <= step ? 'on' : ''} />)}</div>
+            </div>
           )}
-        </div>
+
+          <form onSubmit={onSubmit} noValidate autoComplete="on">
+            {/* honeypot (bots fill it, humans never see it) */}
+            <input type="text" name="website" className="sr-only" tabIndex={-1} autoComplete="off" aria-hidden="true" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
+
+            {step === 1 && (
+              <section className="step">
+                <div className="q">
+                  <div className="q-title">আপনি কোথায় থাকেন?</div>
+                  <div className="opts two" role="radiogroup">
+                    {CITIES.map((o) => (
+                      <Opt key={o.value} name="city" value={o.value} checked={city === o.value} onChange={() => pickCity(o.value)}>{o.label}</Opt>
+                    ))}
+                  </div>
+                </div>
+
+                {s1.show.includes('area') && (
+                  <div className="q" ref={areaRef}>
+                    <div className="q-title">ঢাকায় আপনার এলাকা কোনটি?</div>
+                    <div className="q-hint">আপনার বাসার সবচেয়ে কাছের এলাকাটি বেছে নিন</div>
+                    <div className="opts" role="radiogroup">
+                      {AREAS.map((o) => (
+                        <Opt key={o.value} name="area" value={o.value} checked={area === o.value} onChange={() => pickArea(o.value)}>
+                          {o.sub ? <span>{o.label}<small>{o.sub}</small></span> : o.label}
+                        </Opt>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {s1.show.includes('age') && (
+                  <div className="q" ref={ageRef}>
+                    <div className="q-title">আপনার শিশুর বয়স কত?</div>
+                    <div className="opts two" role="radiogroup">
+                      {AGES.map((o) => (
+                        <Opt key={o.value} name="ageGroup" value={o.value} checked={ageGroup === o.value} onChange={() => setAgeGroup(o.value)}>{o.label}</Opt>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {s1.stop && (
+                  <div className="notice" role="alert" ref={noticeRef}>
+                    <h3>🙏 <span>দুঃখিত</span></h3>
+                    <p>{CONFIG.messages[s1.stop]}</p>
+                    <button type="button" className="btn btn-dark" onClick={goBackOut}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M15 18l-6-6 6-6" /></svg>
+                      ফিরে যান
+                    </button>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {step === 2 && (
+              <section className="step">
+                <div className={`q${err('problem')}`}>
+                  <div className="q-title">আপনার শিশুর কোন সমস্যাগুলো দেখছেন?</div>
+                  <div className="q-hint">একাধিক বেছে নিতে পারেন</div>
+                  <div className="opts">
+                    {PROBLEMS.map((o) => (
+                      <Opt key={o.value} type="checkbox" name="problem" value={o.value} checked={problems.includes(o.value)} onChange={() => toggleProblem(o.value)}>
+                        <span className="opt-ico" aria-hidden="true">{o.icon}</span>
+                        {o.sub ? <span>{o.label}<small>{o.sub}</small></span> : o.label}
+                      </Opt>
+                    ))}
+                  </div>
+                  {problems.includes('other') && (
+                    <div className="other-box">
+                      <label className="sr-only" htmlFor="problemText">অন্য সমস্যাটি লিখুন</label>
+                      <textarea ref={otherRef} className="input" id="problemText" rows={3} maxLength={300} placeholder="সংক্ষেপে সমস্যাটি লিখুন…" value={problemText} onChange={(e) => { setProblemText(e.target.value); setErrors((x) => ({ ...x, problem: false })); }} />
+                    </div>
+                  )}
+                  <div className="err">{otherOnly ? 'সমস্যাটি সংক্ষেপে লিখুন' : 'অন্তত একটি সমস্যা বেছে নিন'}</div>
+                </div>
+
+                <div className={`field${err('childName')}`}>
+                  <label htmlFor="childName">শিশুর নাম</label>
+                  <input className="input" type="text" id="childName" placeholder="যেমন: আরিয়ান" autoComplete="off" maxLength={60} value={childName} onChange={(e) => { setChildName(e.target.value); setErrors((x) => ({ ...x, childName: false })); }} />
+                  <div className="err">শিশুর নাম লিখুন</div>
+                </div>
+
+                <div className={`field${err('childAge')}`}>
+                  <span className="label">শিশুর সঠিক বয়স</span>
+                  <div className="row2" role="group">
+                    <label className="sr-only" htmlFor="ageYears">বছর</label>
+                    <select className="select input" id="ageYears" value={ageYears} onChange={(e) => { setAgeYears(e.target.value); setErrors((x) => ({ ...x, childAge: false })); }}>
+                      <option value="">বছর</option>
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map((y) => <option key={y} value={y}>{bn(y)} বছর</option>)}
+                    </select>
+                    <label className="sr-only" htmlFor="ageMonths">মাস</label>
+                    <select className="select input" id="ageMonths" value={ageMonths} onChange={(e) => setAgeMonths(e.target.value)}>
+                      <option value="">মাস</option>
+                      {Array.from({ length: 12 }, (_, m) => <option key={m} value={m}>{bn(m)} মাস</option>)}
+                    </select>
+                  </div>
+                  <div className="err">বয়সের বছর বেছে নিন</div>
+                </div>
+              </section>
+            )}
+
+            {step === 3 && (
+              <section className="step">
+                <div className="q">
+                  <div className="q-title">শেষ ধাপ! কোন নম্বরে আপনাকে কল করব?</div>
+                  <div className="q-hint">ফ্রি স্ক্রিনিংয়ের সময় ঠিক করতে আমাদের প্রতিনিধি কল করবেন</div>
+                </div>
+
+                <div className={`field${err('guardianName')}`}>
+                  <label htmlFor="guardianName">অভিভাবকের নাম</label>
+                  <input className="input" type="text" id="guardianName" placeholder="আপনার নাম" autoComplete="name" maxLength={60} value={guardianName} onChange={(e) => { setGuardianName(e.target.value); setErrors((x) => ({ ...x, guardianName: false })); }} />
+                  <div className="err">আপনার নাম লিখুন</div>
+                </div>
+
+                <div className={`field${err('phone')}`}>
+                  <label htmlFor="phone">মোবাইল নম্বর</label>
+                  <div className="phone">
+                    <span className="cc" aria-hidden="true">🇧🇩 +88</span>
+                    <input className="input" type="tel" id="phone" inputMode="numeric" autoComplete="tel-national" placeholder="01XXXXXXXXX" maxLength={14} value={phone}
+                      onChange={(e) => { setPhone(toEn(e.target.value).replace(/[^\d]/g, '')); setErrors((x) => ({ ...x, phone: false })); setSendError(''); }} />
+                  </div>
+                  <div className="err">{sendError || 'সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (যেমন 017XXXXXXXX)'}</div>
+                </div>
+
+                <p className="privacy">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+                  আপনার তথ্য সম্পূর্ণ গোপন থাকবে এবং শুধু আপনার শিশুর স্ক্রিনিংয়ের জন্য ব্যবহার হবে।
+                </p>
+              </section>
+            )}
+
+            {isDone && (
+              <section className="step">
+                <div className="done">
+                  <div className="done-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"><path d="M20 6 9 17l-5-5" /></svg></div>
+                  <h2>ধন্যবাদ {guardianName.trim().split(' ')[0]}!<br />আপনার তথ্য পেয়েছি</h2>
+                  <p>আমাদের একজন প্রতিনিধি <b>২৪ ঘণ্টার মধ্যে</b> আপনাকে কল করবেন।</p>
+                  <ul className="next-list">
+                    <li><span className="n">১</span><span>আপনার সুবিধামতো সময়ে <b>ফ্রি স্ক্রিনিং</b>-এর সময় ঠিক করা হবে</span></li>
+                    <li><span className="n">২</span><span>বিশেষজ্ঞ থেরাপিস্ট আপনার শিশুকে দেখবেন</span></li>
+                    <li><span className="n">৩</span><span>শিশুর কী প্রয়োজন, সে অনুযায়ী <b>ফ্রি কনসালটেশন ও গাইডলাইন</b> দেওয়া হবে</span></li>
+                  </ul>
+                  <p style={{ fontSize: '13.5px', marginTop: 10 }}>কলটি মিস করবেন না — অপরিচিত নম্বর থেকে কল আসতে পারে।</p>
+                </div>
+              </section>
+            )}
+
+            {!isDone && !(step === 1 && s1.stop) && (
+              <div className="actions">
+                {step !== 1 && (
+                  <button type="button" className="btn btn-ghost" aria-label="আগের ধাপ" onClick={() => goTo(step - 1)}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M15 18l-6-6 6-6" /></svg>
+                  </button>
+                )}
+                <button type="submit" className="btn btn-primary" disabled={(step === 1 && !s1.done) || sending}>
+                  {sending ? <span className="spinner" aria-hidden="true" /> : <span>{step === 3 ? 'ফ্রি স্ক্রিনিং বুক করুন' : 'পরবর্তী ধাপ'}</span>}
+                </button>
+              </div>
+            )}
+          </form>
+        </main>
+
+        {!isDone && (
+          <section className="info-card" aria-labelledby="screening-details-title">
+            <span className="info-eyebrow">ফ্রি স্ক্রিনিং সম্পর্কে জানুন</span>
+            <h2 id="screening-details-title">আপনার শিশুর জন্য ফ্রি স্ক্রিনিং মানে কী?</h2>
+            <p className="info-lead">
+              <strong>আমাদের অভিজ্ঞ প্রফেশনালদের দিয়ে আপনার শিশুর সম্পূর্ণ ফ্রি চেকআপ।</strong> কোনো ফি ছাড়াই আপনার শিশুর বিকাশ, কথা বলা, আচরণ ও দৈনন্দিন দক্ষতা দেখে আমাদের বিশেষজ্ঞ টিম সঠিক পরামর্শ দেবেন।
+            </p>
+            <ul className="info-list">
+              {SCREENING_DETAILS.map((item) => (
+                <li key={item.title}>
+                  <span className="info-ico" aria-hidden="true"><Check /></span>
+                  <div>
+                    <b>{item.title}</b>
+                    <span>{item.desc}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="info-note">১–১২ বছর বয়সী শিশুদের জন্য · সম্পূর্ণ গোপনীয় ও যত্নশীল পরিবেশে চেকআপ</p>
+          </section>
+        )}
+
+        <p className="foot">© Cares Bangladesh · ঝিনুক, বাসাবো, সবুজবাগ, ঢাকা</p>
       </div>
+
+      <a
+        className="wa-float"
+        href={`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent('আসসালামু আলাইকুম, আমি ফ্রি স্ক্রিনিং সম্পর্কে জানতে চাই।')}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="WhatsApp-এ মেসেজ দিন"
+      >
+        <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16.04 3C8.86 3 3.03 8.82 3.03 16c0 2.3.6 4.54 1.75 6.52L3 29l6.65-1.74A12.9 12.9 0 0 0 16.04 29C23.2 29 29 23.18 29 16S23.2 3 16.04 3Zm0 23.6c-2.03 0-4.02-.55-5.75-1.58l-.41-.25-3.95 1.03 1.05-3.85-.27-.4A10.56 10.56 0 0 1 5.4 16c0-5.86 4.77-10.62 10.64-10.62 5.86 0 10.6 4.76 10.6 10.62 0 5.87-4.75 10.6-10.6 10.6Zm5.82-7.95c-.32-.16-1.89-.93-2.18-1.04-.3-.1-.5-.16-.72.16-.21.32-.82 1.04-1 1.25-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.57-1.59-.95-.85-1.6-1.9-1.78-2.21-.19-.32-.02-.5.14-.65.14-.15.32-.37.48-.56.16-.18.21-.32.32-.53.1-.21.05-.4-.03-.56-.08-.16-.72-1.73-.98-2.37-.26-.62-.52-.54-.72-.55h-.61c-.21 0-.56.08-.85.4-.29.32-1.12 1.09-1.12 2.66s1.15 3.09 1.31 3.3c.16.21 2.26 3.45 5.47 4.84.77.33 1.36.53 1.83.68.77.24 1.47.21 2.02.13.62-.09 1.89-.77 2.16-1.52.27-.74.27-1.38.19-1.52-.08-.13-.29-.21-.61-.37Z" /></svg>
+      </a>
     </div>
   );
 }

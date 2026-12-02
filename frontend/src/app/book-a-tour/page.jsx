@@ -10,6 +10,7 @@ import siteConfig from '@/data/siteConfig.json';
 import programs from '@/data/programs.json';
 
 import { submitInquiry } from '@/lib/api';
+import { trackMetaLead } from '@/lib/metaPixel';
 
 // Clinic visit booking page enabling parents to schedule an in-person assessment and consultation
 const BookTourPage = () => {
@@ -39,6 +40,10 @@ const BookTourPage = () => {
 
     setLoading(false);
     if (res.success) {
+      trackMetaLead({
+        content_name: formData.service || 'Book An Assessment',
+        content_category: 'book-a-tour-page',
+      });
       setSubmitted(true);
     } else {
       setErrorMessage(res.message || 'Unable to submit your request. Please try again or call us directly.');
