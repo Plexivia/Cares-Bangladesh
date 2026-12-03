@@ -19,7 +19,7 @@ import AdminViewStylesPage from '@/pages/settings/AdminViewStylesPage';
 import MetaPixelSettingsPage from '@/pages/settings/MetaPixelSettingsPage';
 import { GlobalErrorBoundary } from '@/components/layout/GlobalErrorBoundary';
 import { useAuth } from '@/store/useAuthStore';
-import { Toaster } from '@/components/ui/toast';
+import { Toaster } from 'sonner';
 import { apiClient } from '@/lib/api-client';
 import { applyAppearance, readStoredAppearance, saveStoredAppearance } from '@/lib/appearance';
 
@@ -82,7 +82,7 @@ const App = () => {
         </Routes>
       </BrowserRouter>
 
-      <Toaster />
+      <Toaster position="top-right" richColors closeButton duration={5000} />
     </GlobalErrorBoundary>
   );
 };

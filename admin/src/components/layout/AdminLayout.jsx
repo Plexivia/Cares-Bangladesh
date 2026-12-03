@@ -2,7 +2,6 @@ import * as React from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/store/useAuthStore';
 import { useSocketNotification } from '@/hooks/useSocketNotification';
-import { Toaster } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { AdminSidebar } from './AdminSidebar';
@@ -33,7 +32,6 @@ export default function AdminLayout() {
           />
         }
         header={<AdminHeader lang={lang} setLang={setLang} />}
-        toasts={<Toaster />}
       >
         <Outlet context={{ lang }} />
       </DashboardLayout>

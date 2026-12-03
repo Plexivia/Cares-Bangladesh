@@ -28,7 +28,7 @@ services:
       - /opt/www/uploads:/app/uploads
       - /opt/www/uploads:/app/public/uploads
     ports:
-      - "127.0.0.1:5092:5092"
+      - "127.0.0.1:4120:5092"
     depends_on:
       - mongodb
     networks:
@@ -43,7 +43,7 @@ services:
     container_name: cares-admin
     restart: always
     ports:
-      - "127.0.0.1:8005:8005"
+      - "127.0.0.1:8120:8005"
     networks:
       - cares-network
 
@@ -58,7 +58,7 @@ services:
       - NODE_ENV=production
       - INTERNAL_API_URL=http://server:5092
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3020:3000"
     networks:
       - cares-network
 

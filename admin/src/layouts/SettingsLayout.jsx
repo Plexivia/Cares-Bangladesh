@@ -4,7 +4,6 @@ import { useAuth } from '@/store/useAuthStore';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { AdminHeader } from '@/components/layout/AdminHeader';
 import SettingsSidebar from '@/components/layout/SettingsSidebar';
-import { Toaster } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 
 // Standalone Settings Workspace layout with dedicated SettingsSidebar
@@ -24,7 +23,6 @@ const SettingsLayout = () => {
       <DashboardLayout
         sidebar={<SettingsSidebar onOpenLogoutConfirm={() => setShowLogoutConfirm(true)} />}
         header={<AdminHeader lang={lang} setLang={setLang} />}
-        toasts={<Toaster />}
       >
         <Outlet context={{ lang }} />
       </DashboardLayout>
