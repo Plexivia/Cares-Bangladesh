@@ -225,10 +225,20 @@ export const getBlogCategories = async () => {
 
 // Fetches public Meta Pixel settings with local siteConfig fallback
 export const getMetaPixelSettings = async () => {
+  const defaultEvents = {
+    pageView: true,
+    viewContent: true,
+    contact: true,
+    schedule: true,
+    lead: true,
+    purchase: true,
+  };
+
   const fallback = {
     pixelId: siteConfig.metaPixelId || '',
     isEnabled: true,
     enableBrowserPixel: true,
+    events: defaultEvents,
   };
 
   try {
@@ -242,6 +252,7 @@ export const getMetaPixelSettings = async () => {
       pixelId: json.data.pixelId || fallback.pixelId,
       isEnabled: json.data.isEnabled !== false,
       enableBrowserPixel: json.data.enableBrowserPixel !== false,
+      events: { ...defaultEvents, ...(json.data.events || {}) },
     };
   } catch (err) {
     return fallback;

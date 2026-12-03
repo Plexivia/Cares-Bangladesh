@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { submitInquiry } from '@/lib/api';
-import { trackMetaLead } from '@/lib/metaPixel';
+import { createMetaEventId, getMetaBrowserIds, trackMetaFormConversion } from '@/lib/metaPixel';
 import './screening.css';
 
 /* =========================================================
@@ -198,6 +198,7 @@ export default function FreeScreeningPage() {
       tracking ? `Tracking: ${tracking}` : '',
     ].filter(Boolean).join('\n');
 
+    const metaEventId = createMetaEventId('lead');
     const res = await submitInquiry({
       parentName: guardianName.trim(),
       childName: childName.trim(),
@@ -206,6 +207,8 @@ export default function FreeScreeningPage() {
       service: 'Free Screening',
       notes,
       source: params.get('utm_source') ? `free-screening (${params.get('utm_source')})` : 'free-screening',
+      metaEventId,
+      ...getMetaBrowserIds(),
     });
     setSending(false);
     if (!res.success) {
@@ -213,10 +216,14 @@ export default function FreeScreeningPage() {
       setSendError('পাঠানো যায়নি — ইন্টারনেট চেক করে আবার চেষ্টা করুন');
       return;
     }
-    trackMetaLead({
-      content_name: 'Free Screening',
-      content_category: 'free-screening',
-    });
+    trackMetaFormConversion(
+      'Lead',
+      {
+        content_name: 'Free Screening',
+        content_category: 'free-screening',
+      },
+      metaEventId
+    );
     goTo('done');
   };
 

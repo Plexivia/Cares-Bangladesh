@@ -118,6 +118,13 @@ const LeadsStatBar = ({ summary, loading, selectedStatuses, onToggleStatus }) =>
       color: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
       dot: 'bg-emerald-500',
     },
+    {
+      key: 'paid',
+      label: 'Paid',
+      value: summary.paid,
+      color: 'bg-teal-500/15 text-teal-700 dark:text-teal-400',
+      dot: 'bg-teal-500',
+    },
   ];
 
   return (
@@ -209,6 +216,7 @@ const LeadsPage = () => {
     contacted: 0,
     scheduled: 0,
     completed: 0,
+    paid: 0,
     cancelled: 0,
   });
   const [pagination, setPagination] = useState({

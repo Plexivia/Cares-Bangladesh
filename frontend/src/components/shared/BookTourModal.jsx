@@ -15,7 +15,7 @@ import { CheckCircle2, Calendar, Phone, Mail, User, Sparkles } from 'lucide-reac
 import programs from '@/data/programs.json';
 
 import { submitInquiry } from '@/lib/api';
-import { trackMetaLead } from '@/lib/metaPixel';
+import { createMetaEventId, getMetaBrowserIds, trackMetaFormConversion } from '@/lib/metaPixel';
 
 // Modal dialog allowing users to schedule a clinical assessment and tour
 const BookTourModal = ({ open, onOpenChange }) => {
@@ -38,12 +38,22 @@ const BookTourModal = ({ open, onOpenChange }) => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await submitInquiry({ ...formData, source: 'assessment-modal' });
+      const metaEventId = createMetaEventId('schedule');
+      const res = await submitInquiry({
+        ...formData,
+        source: 'assessment-modal',
+        metaEventId,
+        ...getMetaBrowserIds(),
+      });
       if (res.success) {
-        trackMetaLead({
-          content_name: formData.service || 'Assessment Booking',
-          content_category: 'assessment-modal',
-        });
+        trackMetaFormConversion(
+          'Schedule',
+          {
+            content_name: formData.service || 'Assessment Booking',
+            content_category: 'assessment-modal',
+          },
+          metaEventId
+        );
         setSubmitted(true);
       } else {
         setErrorMsg(res.message || 'Failed to submit. Please try again.');

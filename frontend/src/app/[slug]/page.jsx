@@ -7,6 +7,7 @@ import { Calendar, User, ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react
 import siteConfig from '@/data/siteConfig.json';
 import posts from '@/data/posts.json';
 import { getBlogBySlug, getSeoConfig } from '@/lib/api';
+import MetaViewContent from '@/components/shared/MetaViewContent';
 
 // Generates static route parameters for pre-rendering known articles
 export const generateStaticParams = async () => {
@@ -140,6 +141,8 @@ const BlogPostPage = async ({ params }) => {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+
+      <MetaViewContent contentName={post.title} contentCategory="article" contentType="article" />
 
       <PageHeader
         title={post.title}

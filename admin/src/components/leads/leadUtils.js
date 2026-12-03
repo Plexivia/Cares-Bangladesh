@@ -3,6 +3,7 @@ export const LEAD_STATUS_OPTIONS = [
   { value: 'contacted', label: 'Contacted', tone: 'bg-sky-500/15 text-sky-700 border-sky-500/30 dark:text-sky-400', dot: 'bg-sky-500' },
   { value: 'scheduled', label: 'Scheduled', tone: 'bg-indigo-500/15 text-indigo-700 border-indigo-500/30 dark:text-indigo-400', dot: 'bg-indigo-500' },
   { value: 'completed', label: 'Completed', tone: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400', dot: 'bg-emerald-500' },
+  { value: 'paid', label: 'Paid', tone: 'bg-teal-500/15 text-teal-700 border-teal-500/30 dark:text-teal-400', dot: 'bg-teal-500' },
   { value: 'cancelled', label: 'Cancelled', tone: 'bg-rose-500/15 text-rose-700 border-rose-500/30 dark:text-rose-400', dot: 'bg-rose-500' },
 ];
 
@@ -11,6 +12,7 @@ export const LEAD_SOURCE_OPTIONS = [
   { value: 'free-screening', label: 'Free Screening' },
   { value: 'book-a-tour-page', label: 'Book a Tour' },
   { value: 'assessment-modal', label: 'Assessment Modal' },
+  { value: 'location-contact-form', label: 'Contact Form' },
   { value: 'website', label: 'Website' },
 ];
 
@@ -144,6 +146,7 @@ export const LEAD_EXCEL_COLUMNS = [
   'Service',
   'Source',
   'Status',
+  'Paid Amount',
   'City',
   'Area',
   'Age Group',
@@ -170,6 +173,7 @@ export const mapLeadToExcelRow = (lead) => {
     Service: lead.service || '',
     Source: lead.source || '',
     Status: statusMeta.label,
+    'Paid Amount': lead.isPaid ? Number(lead.paidAmount || 0) : '',
     City: parsed.city,
     Area: parsed.area,
     'Age Group': parsed.ageGroup,

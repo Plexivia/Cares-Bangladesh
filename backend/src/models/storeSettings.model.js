@@ -77,6 +77,24 @@ const storeSettingsSchema = new Schema(
         type: Boolean,
         default: true,
       },
+      events: {
+        pageView: { type: Boolean, default: true },
+        viewContent: { type: Boolean, default: true },
+        contact: { type: Boolean, default: true },
+        schedule: { type: Boolean, default: true },
+        lead: { type: Boolean, default: true },
+        purchase: { type: Boolean, default: true },
+      },
+      purchaseValue: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+      currency: {
+        type: String,
+        default: "BDT",
+        trim: true,
+      },
       lastVerifiedAt: {
         type: Date,
         default: null,

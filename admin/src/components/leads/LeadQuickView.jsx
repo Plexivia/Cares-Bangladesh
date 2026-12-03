@@ -22,6 +22,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import {
@@ -36,12 +37,14 @@ import {
 const LeadQuickView = ({ lead, open, onOpenChange, onUpdate, onDelete }) => {
   const [status, setStatus] = useState('pending');
   const [notes, setNotes] = useState('');
+  const [paidAmount, setPaidAmount] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (lead) {
       setStatus(lead.status || 'pending');
       setNotes(lead.notes || '');
+      setPaidAmount(lead.paidAmount ? String(lead.paidAmount) : '');
     }
   }, [lead]);
 
@@ -51,11 +54,22 @@ const LeadQuickView = ({ lead, open, onOpenChange, onUpdate, onDelete }) => {
   const parsed = parseLeadNotes(lead.notes);
   const statusMeta = getLeadStatusMeta(status);
   const waNum = toWhatsAppNumber(lead.phone);
-  const isDirty = status !== (lead.status || 'pending') || notes !== (lead.notes || '');
+  const initialPaidAmount = lead.paidAmount ? String(lead.paidAmount) : '';
+  const isDirty =
+    status !== (lead.status || 'pending') ||
+    notes !== (lead.notes || '') ||
+    paidAmount !== initialPaidAmount;
 
   const handleSave = async () => {
     setSaving(true);
-    await onUpdate(lead.id || lead._id, { status, notes });
+    const payload = { status, notes };
+    if (status === 'paid') {
+      payload.isPaid = true;
+      payload.paidAmount = Number(paidAmount) || 0;
+    } else if (lead.isPaid) {
+      payload.isPaid = false;
+    }
+    await onUpdate(lead.id || lead._id, payload);
     setSaving(false);
   };
 
@@ -212,6 +226,27 @@ const LeadQuickView = ({ lead, open, onOpenChange, onUpdate, onDelete }) => {
               })}
             </div>
           </div>
+
+          {status === 'paid' && (
+            <div className="space-y-1.5 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
+              <label htmlFor="lead-paid-amount" className="text-xs font-semibold text-foreground">
+                Paid Amount
+              </label>
+              <Input
+                id="lead-paid-amount"
+                type="number"
+                min="0"
+                value={paidAmount}
+                onChange={(e) => setPaidAmount(e.target.value)}
+                placeholder="e.g. 3000"
+                className="text-xs"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Saving sends a one-time Meta Purchase event through the Conversions API. Leave blank to use
+                the default purchase value from Meta Pixel settings.
+              </p>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label htmlFor="lead-notes" className="text-xs font-semibold text-foreground">

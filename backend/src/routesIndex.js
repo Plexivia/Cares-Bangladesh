@@ -8,6 +8,7 @@ import blogRouter from "./routes/BlogRoute.js";
 import teamRouter from "./routes/TeamRoute.js";
 import inquiryRouter from "./routes/InquiryRoute.js";
 import supportRouter from "./routes/SupportRoute.js";
+import trackingRouter from "./routes/TrackingRoute.js";
 import express from "express";
 
 const coreRouter = Router();
@@ -21,5 +22,6 @@ coreRouter.use("/blogs", blogRouter);
 coreRouter.use("/team", teamRouter);
 coreRouter.use("/inquiries", inquiryRouter);
 coreRouter.use("/support", supportRouter);
+coreRouter.use("/tracking", trackingRouter);
 
 export default coreRouter;

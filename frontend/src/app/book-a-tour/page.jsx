@@ -10,7 +10,7 @@ import siteConfig from '@/data/siteConfig.json';
 import programs from '@/data/programs.json';
 
 import { submitInquiry } from '@/lib/api';
-import { trackMetaLead } from '@/lib/metaPixel';
+import { createMetaEventId, getMetaBrowserIds, trackMetaFormConversion } from '@/lib/metaPixel';
 
 // Clinic visit booking page enabling parents to schedule an in-person assessment and consultation
 const BookTourPage = () => {
@@ -33,17 +33,24 @@ const BookTourPage = () => {
     setLoading(true);
     setErrorMessage('');
 
+    const metaEventId = createMetaEventId('schedule');
     const res = await submitInquiry({
       ...formData,
       source: 'book-a-tour-page',
+      metaEventId,
+      ...getMetaBrowserIds(),
     });
 
     setLoading(false);
     if (res.success) {
-      trackMetaLead({
-        content_name: formData.service || 'Book An Assessment',
-        content_category: 'book-a-tour-page',
-      });
+      trackMetaFormConversion(
+        'Schedule',
+        {
+          content_name: formData.service || 'Book An Assessment',
+          content_category: 'book-a-tour-page',
+        },
+        metaEventId
+      );
       setSubmitted(true);
     } else {
       setErrorMessage(res.message || 'Unable to submit your request. Please try again or call us directly.');

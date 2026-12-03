@@ -1,6 +1,10 @@
 import { InquiryModel } from "../models/inquiry.model.js";
 import { StoreSettingsModel } from "../models/storeSettings.model.js";
-import { sendMetaCapiLeadEvent } from "../services/metaCapi.service.js";
+import {
+  resolveInquiryEventName,
+  sendMetaCapiLeadEvent,
+  sendMetaCapiPurchaseEvent,
+} from "../services/metaCapi.service.js";
 import nodemailer from "nodemailer";
 import { env } from "../config/env.js";
 
@@ -137,6 +141,9 @@ export const createInquiry = async (req, res, next) => {
       preferredDate = "",
       notes = "",
       source = "website",
+      fbp = "",
+      fbc = "",
+      metaEventId = "",
     } = req.body || {};
 
     if (!parentName || !phone) {
@@ -156,10 +163,23 @@ export const createInquiry = async (req, res, next) => {
       preferredDate: String(preferredDate).trim(),
       notes: String(notes).trim(),
       source: String(source).trim(),
+      fbp: String(fbp).trim().slice(0, 120),
+      fbc: String(fbc).trim().slice(0, 300),
+      metaEventId: String(metaEventId).trim().slice(0, 120),
     });
 
     sendInquiryNotification(inquiry).catch(() => {});
-    sendMetaCapiLeadEvent(inquiry, req).catch(() => {});
+
+    // Mirrors the browser pixel conversion server-side, sharing event_id for Meta deduplication
+    sendMetaCapiLeadEvent(inquiry, req)
+      .then(async (result) => {
+        if (!result?.ok) return;
+        await InquiryModel.updateOne(
+          { _id: inquiry._id },
+          { $addToSet: { capiEvents: resolveInquiryEventName(inquiry) } }
+        ).catch(() => {});
+      })
+      .catch(() => {});
 
     res.status(201).json({
       status: "success",
@@ -259,6 +279,7 @@ export const getInquiries = async (req, res, next) => {
       contacted: 0,
       scheduled: 0,
       completed: 0,
+      paid: 0,
       cancelled: 0,
     };
 
@@ -292,11 +313,51 @@ export const getInquiries = async (req, res, next) => {
   }
 };
 
-// Updates status or notes for an inquiry record
+// Determines whether an update marks the lead as a paid (converted) customer
+const resolvesToPaid = (payload = {}) => {
+  if (payload.isPaid === true) return true;
+  return String(payload.status || "").toLowerCase() === "paid";
+};
+
+// Updates status, payment state or notes for an inquiry record
 export const updateInquiry = async (req, res, next) => {
   try {
-    const inquiry = await InquiryModel.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const existing = await InquiryModel.findById(req.params.id).lean();
+    if (!existing) return res.status(404).json({ status: "error", message: "Inquiry not found" });
+
+    const payload = { ...(req.body || {}) };
+    const becomesPaid = resolvesToPaid(payload);
+    const wasPaid = Boolean(existing.isPaid) || String(existing.status || "").toLowerCase() === "paid";
+
+    if (becomesPaid) {
+      payload.isPaid = true;
+      payload.status = "paid";
+      payload.paidAt = existing.paidAt || new Date();
+      if (payload.paidAmount !== undefined) {
+        const amount = Number(payload.paidAmount);
+        payload.paidAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
+      }
+    } else if (payload.isPaid === false) {
+      payload.paidAt = null;
+    }
+
+    const inquiry = await InquiryModel.findByIdAndUpdate(req.params.id, payload, { new: true });
     if (!inquiry) return res.status(404).json({ status: "error", message: "Inquiry not found" });
+
+    // Fires a one-time server-side Purchase event when a lead first converts to paid
+    const alreadySent = (existing.capiEvents || []).includes("Purchase");
+    if (becomesPaid && !wasPaid && !alreadySent) {
+      sendMetaCapiPurchaseEvent(inquiry, req)
+        .then(async (result) => {
+          if (!result?.ok) return;
+          await InquiryModel.updateOne(
+            { _id: inquiry._id },
+            { $addToSet: { capiEvents: "Purchase" } }
+          ).catch(() => {});
+        })
+        .catch(() => {});
+    }
+
     res.json({ status: "success", data: inquiry });
   } catch (error) {
     next(error);

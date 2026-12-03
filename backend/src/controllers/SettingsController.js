@@ -34,11 +34,15 @@ export const updateMetaPixelSettings = async (req, res, next) => {
       enableBrowserPixel = true,
       enableCapi = true,
       advancedMatching = true,
+      events = {},
+      purchaseValue = 0,
+      currency = "BDT",
     } = req.body || {};
 
     const cleanPixelId = String(pixelId).trim();
     const cleanAccessToken = String(accessToken).trim();
     const cleanTestEventCode = String(testEventCode).trim();
+    const parsedPurchaseValue = Number(purchaseValue);
 
     const updatePayload = {
       "metaPixel.pixelId": cleanPixelId,
@@ -48,6 +52,15 @@ export const updateMetaPixelSettings = async (req, res, next) => {
       "metaPixel.enableBrowserPixel": Boolean(enableBrowserPixel),
       "metaPixel.enableCapi": Boolean(enableCapi),
       "metaPixel.advancedMatching": Boolean(advancedMatching),
+      "metaPixel.events.pageView": events.pageView !== false,
+      "metaPixel.events.viewContent": events.viewContent !== false,
+      "metaPixel.events.contact": events.contact !== false,
+      "metaPixel.events.schedule": events.schedule !== false,
+      "metaPixel.events.lead": events.lead !== false,
+      "metaPixel.events.purchase": events.purchase !== false,
+      "metaPixel.purchaseValue":
+        Number.isFinite(parsedPurchaseValue) && parsedPurchaseValue > 0 ? parsedPurchaseValue : 0,
+      "metaPixel.currency": String(currency || "BDT").trim().toUpperCase() || "BDT",
       updatedBy: req.user?.userId || null,
     };
 
@@ -138,7 +151,10 @@ export const getPublicMetaPixelConfig = async (req, res, next) => {
         pixelId: config.isEnabled ? config.pixelId : "",
         isEnabled: config.isEnabled,
         enableBrowserPixel: config.enableBrowserPixel,
+        enableCapi: config.enableCapi,
         advancedMatching: config.advancedMatching,
+        events: config.events,
+        currency: config.currency,
       },
     });
   } catch (error) {

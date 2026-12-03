@@ -90,6 +90,7 @@ const RootLayout = async ({ children }) => {
     pixelConfig.isEnabled && pixelConfig.enableBrowserPixel
       ? pixelConfig.pixelId || getMetaPixelId()
       : '';
+  const metaPixelEvents = pixelConfig.events || {};
 
   return (
     <html lang="en" className={`${flavors.variable} ${loveYaSister.variable} ${montserrat.variable}`}>
@@ -97,7 +98,7 @@ const RootLayout = async ({ children }) => {
         <link rel="icon" href={favicon} sizes="any" />
       </head>
       <body className="font-sans antialiased min-h-screen flex flex-col bg-white text-slate-800 selection:bg-accent selection:text-primary">
-        <MetaPixel pixelId={metaPixelId} />
+        <MetaPixel pixelId={metaPixelId} events={metaPixelEvents} />
         <Suspense fallback={null}>
           <PagePreloader />
         </Suspense>

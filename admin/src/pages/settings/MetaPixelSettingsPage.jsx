@@ -17,6 +17,49 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 
+const DEFAULT_EVENTS = {
+  pageView: true,
+  viewContent: true,
+  contact: true,
+  schedule: true,
+  lead: true,
+  purchase: true,
+};
+
+// Standard Meta events this integration fires on both the browser pixel and the Conversions API
+const EVENT_DEFINITIONS = [
+  {
+    key: 'pageView',
+    label: 'PageView',
+    description: 'Fires on every storefront page load and client-side route change.',
+  },
+  {
+    key: 'viewContent',
+    label: 'ViewContent',
+    description: 'Fires on program, service and article detail pages after 0.8s of dwell time.',
+  },
+  {
+    key: 'contact',
+    label: 'Contact',
+    description: 'Fires when a visitor submits the location and contact enquiry form.',
+  },
+  {
+    key: 'schedule',
+    label: 'Schedule (Appointment)',
+    description: 'Fires when a parent submits the assessment booking page or modal.',
+  },
+  {
+    key: 'lead',
+    label: 'Lead',
+    description: 'Fires when a parent completes the Bangla free-screening lead form.',
+  },
+  {
+    key: 'purchase',
+    label: 'Purchase (Paid Lead)',
+    description: 'Server-side only: fires once when a lead is marked Paid in the Leads dashboard.',
+  },
+];
+
 // Manages Meta Pixel dataset ID, Conversions API credentials, tracking toggles, and live CAPI verification
 const MetaPixelSettingsPage = () => {
   const [loading, setLoading] = useState(true);
@@ -30,6 +73,9 @@ const MetaPixelSettingsPage = () => {
   const [enableBrowserPixel, setEnableBrowserPixel] = useState(true);
   const [enableCapi, setEnableCapi] = useState(true);
   const [advancedMatching, setAdvancedMatching] = useState(true);
+  const [events, setEvents] = useState(DEFAULT_EVENTS);
+  const [purchaseValue, setPurchaseValue] = useState('');
+  const [currency, setCurrency] = useState('BDT');
   const [lastTestStatus, setLastTestStatus] = useState('untested');
   const [lastTestMessage, setLastTestMessage] = useState('');
 
@@ -45,6 +91,9 @@ const MetaPixelSettingsPage = () => {
       setEnableBrowserPixel(data.enableBrowserPixel !== false);
       setEnableCapi(data.enableCapi !== false);
       setAdvancedMatching(data.advancedMatching !== false);
+      setEvents({ ...DEFAULT_EVENTS, ...(data.events || {}) });
+      setPurchaseValue(data.purchaseValue ? String(data.purchaseValue) : '');
+      setCurrency(data.currency || 'BDT');
       setLastTestStatus(data.lastTestStatus || 'untested');
       setLastTestMessage(data.lastTestMessage || '');
     } catch (err) {
@@ -70,6 +119,9 @@ const MetaPixelSettingsPage = () => {
         enableBrowserPixel,
         enableCapi,
         advancedMatching,
+        events,
+        purchaseValue: Number(purchaseValue) || 0,
+        currency: currency.trim().toUpperCase() || 'BDT',
       });
       toast.success('Meta Pixel settings updated successfully');
       loadPixelSettings();
@@ -100,6 +152,10 @@ const MetaPixelSettingsPage = () => {
     } finally {
       setTesting(false);
     }
+  };
+
+  const toggleEvent = (key, value) => {
+    setEvents((prev) => ({ ...prev, [key]: value }));
   };
 
   const renderStatusBadge = () => {
@@ -149,11 +205,11 @@ const MetaPixelSettingsPage = () => {
                   variant="outline"
                   className="shrink-0 border-emerald-200 bg-emerald-100/60 text-[11px] text-emerald-700 dark:bg-emerald-900/40"
                 >
-                  PageView + Lead
+                  Pixel + CAPI · 6 Events
                 </Badge>
               </h4>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                {lastTestMessage || 'Live browser pixel synced automatically with /free-screening & storefront.'}
+                {lastTestMessage || 'PageView, ViewContent, Contact, Schedule, Lead & Purchase synced on pixel + CAPI.'}
               </p>
             </div>
           </div>
@@ -253,6 +309,63 @@ const MetaPixelSettingsPage = () => {
                 </p>
               </div>
               <Switch checked={advancedMatching} onCheckedChange={setAdvancedMatching} />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/70 shadow-xs">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base font-semibold">Standard Event Tracking</CardTitle>
+            <CardDescription className="text-xs">
+              Each event below is sent twice with one shared event_id: once from the browser pixel and once
+              from the server-side Conversions API, so Meta deduplicates them automatically.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {EVENT_DEFINITIONS.map(({ key, label, description }) => (
+              <div
+                key={key}
+                className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 p-3"
+              >
+                <div className="min-w-0 space-y-0.5 pr-3">
+                  <p className="text-xs font-semibold text-foreground">{label}</p>
+                  <p className="text-[11px] text-muted-foreground">{description}</p>
+                </div>
+                <Switch
+                  checked={events[key] !== false}
+                  onCheckedChange={(value) => toggleEvent(key, value)}
+                  disabled={loading}
+                />
+              </div>
+            ))}
+
+            <div className="grid gap-4 pt-2 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Default Purchase Value</label>
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder="e.g. 3000"
+                  value={purchaseValue}
+                  onChange={(e) => setPurchaseValue(e.target.value)}
+                  disabled={loading}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Used for the Purchase event when a paid lead has no amount recorded.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Currency</label>
+                <Input
+                  placeholder="BDT"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  disabled={loading}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  ISO currency code reported with Purchase events.
+                </p>
+              </div>
             </div>
           </CardContent>
         </Card>

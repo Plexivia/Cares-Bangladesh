@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { CheckCircle2, Sparkles, Calendar, ArrowRight, ShieldCheck, Heart } from 'lucide-react';
 import programs from '@/data/programs.json';
 import seoMetadata from '@/data/seoMetadata.json';
+import MetaViewContent from '@/components/shared/MetaViewContent';
 
 const currentSlug = 'early-learning-schools-near-me-dhaka-bangladesh';
 
@@ -34,6 +35,8 @@ const ServicePage = () => {
 
   return (
     <>
+      <MetaViewContent contentName={prog.title} contentCategory="program-page" />
+
       <PageHeader
         title={prog.title}
         subtitle="Individualized Therapy & Clinical Care at Cares Bangladesh"

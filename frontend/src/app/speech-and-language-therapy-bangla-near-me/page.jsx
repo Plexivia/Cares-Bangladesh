@@ -7,29 +7,57 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { MapPin, Phone, Mail, Clock, Send, CheckCircle2, Sparkles } from 'lucide-react';
 import siteConfig from '@/data/siteConfig.json';
-import { trackMetaLead } from '@/lib/metaPixel';
+import { createMetaEventId, getMetaBrowserIds, trackMetaFormConversion } from '@/lib/metaPixel';
+import { submitInquiry } from '@/lib/api';
+import MetaViewContent from '@/components/shared/MetaViewContent';
 
 // Specialized location and direct contact page with interactive inquiry form
 const LocationPage = () => {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const [form, setForm] = useState({ name: '', phone: '', email: '', subject: '', message: '' });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      trackMetaLead({
+    setErrorMessage('');
+
+    const metaEventId = createMetaEventId('contact');
+    const res = await submitInquiry({
+      parentName: form.name.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim(),
+      service: form.subject.trim() || 'Contact Inquiry',
+      notes: form.message.trim(),
+      source: 'location-contact-form',
+      metaEventId,
+      ...getMetaBrowserIds(),
+    });
+
+    setLoading(false);
+    if (!res.success) {
+      setErrorMessage(res.message || 'Unable to send your message. Please call us directly.');
+      return;
+    }
+
+    trackMetaFormConversion(
+      'Contact',
+      {
         content_name: form.subject || 'Contact Inquiry',
         content_category: 'location-contact-form',
-      });
-      setLoading(false);
-      setSubmitted(true);
-    }, 600);
+      },
+      metaEventId
+    );
+    setSubmitted(true);
   };
 
   return (
     <>
+      <MetaViewContent
+        contentName="Speech & Language Therapy (Bangla)"
+        contentCategory="location-contact-page"
+      />
       <PageHeader
         title="Our Location & Contact"
         subtitle="Visit our specialized therapy center in Sabujbag, Basabo, Dhaka"
@@ -161,6 +189,10 @@ const LocationPage = () => {
                       onChange={(e) => setForm({ ...form, message: e.target.value })}
                     />
                   </div>
+
+                  {errorMessage ? (
+                    <p className="text-xs font-semibold text-rose-600">{errorMessage}</p>
+                  ) : null}
 
                   <Button type="submit" variant="accent" size="lg" disabled={loading} className="font-bold shadow-md">
                     {loading ? 'Sending...' : 'Send Message'}

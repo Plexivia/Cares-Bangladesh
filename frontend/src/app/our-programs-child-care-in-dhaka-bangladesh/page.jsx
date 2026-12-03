@@ -8,11 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ArrowRight, CheckCircle2, Sparkles, Calendar } from 'lucide-react';
 import programs from '@/data/programs.json';
+import MetaViewContent from '@/components/shared/MetaViewContent';
 
 // Clinical programs overview directory displaying all pediatric and developmental services
 const ProgramsOverviewPage = () => {
   return (
     <>
+      <MetaViewContent contentName="Our Specialized Programs" contentCategory="programs-listing" />
+
       <PageHeader
         title="Our Specialized Programs"
         subtitle="Evidence-Based Therapy & Inclusive Education for Neurodiverse Children"
