@@ -33,7 +33,7 @@ const montserrat = Montserrat({
   display: 'swap',
 });
 
-import { getBranding, getSeoConfig } from '@/lib/api';
+import { getBranding, getMetaPixelSettings, getSeoConfig } from '@/lib/api';
 
 // Generates dynamic metadata for the storefront root layout
 export const generateMetadata = async () => {
@@ -84,9 +84,12 @@ export const generateMetadata = async () => {
 
 // Root layout component providing theme fonts and global structure
 const RootLayout = async ({ children }) => {
-  const branding = await getBranding();
+  const [branding, pixelConfig] = await Promise.all([getBranding(), getMetaPixelSettings()]);
   const favicon = branding.faviconUrl || '/uploads/2024/08/site_icon-removebg-preview.png';
-  const metaPixelId = getMetaPixelId();
+  const metaPixelId =
+    pixelConfig.isEnabled && pixelConfig.enableBrowserPixel
+      ? pixelConfig.pixelId || getMetaPixelId()
+      : '';
 
   return (
     <html lang="en" className={`${flavors.variable} ${loveYaSister.variable} ${montserrat.variable}`}>

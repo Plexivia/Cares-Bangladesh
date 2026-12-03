@@ -223,6 +223,31 @@ export const getBlogCategories = async () => {
   return Array.from(catSet);
 };
 
+// Fetches public Meta Pixel settings with local siteConfig fallback
+export const getMetaPixelSettings = async () => {
+  const fallback = {
+    pixelId: siteConfig.metaPixelId || '',
+    isEnabled: true,
+    enableBrowserPixel: true,
+  };
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/v1/settings/public/meta-pixel`, {
+      next: { revalidate: 60 },
+    });
+    if (!res.ok) return fallback;
+    const json = await res.json();
+    if (json.status !== 'success' || !json.data) return fallback;
+    return {
+      pixelId: json.data.pixelId || fallback.pixelId,
+      isEnabled: json.data.isEnabled !== false,
+      enableBrowserPixel: json.data.enableBrowserPixel !== false,
+    };
+  } catch (err) {
+    return fallback;
+  }
+};
+
 // Submits tour or assessment booking inquiry to backend
 export const submitInquiry = async (payload) => {
   try {
