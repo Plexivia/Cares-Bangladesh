@@ -23,13 +23,17 @@ if [ -f "nginx/cares.conf" ]; then
 fi
 
 echo "🐳 Building and starting Docker containers..."
-docker compose -f docker-compose.prod.yml up -d --build --remove-orphans
+COMPOSE_FILES="-f docker-compose.prod.yml"
+if [ -f "docker-compose.override.yml" ]; then
+    COMPOSE_FILES="$COMPOSE_FILES -f docker-compose.override.yml"
+fi
+docker compose $COMPOSE_FILES up -d --build --remove-orphans
 
 echo "🧹 Cleaning up dangling images..."
 docker image prune -f
 
 echo "📊 Checking container health..."
-docker compose ps
+docker compose $COMPOSE_FILES ps
 
 bash scripts/deploy-notify.sh
 

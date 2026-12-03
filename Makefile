@@ -1,6 +1,6 @@
 .PHONY: deploy deploy-notify build status logs logs-server logs-admin logs-web down help
 
-COMPOSE = docker compose -f docker-compose.prod.yml
+COMPOSE = docker compose -f docker-compose.prod.yml $(if $(wildcard docker-compose.override.yml),-f docker-compose.override.yml,)
 
 help:
 	@echo "Cares Bangladesh VPS Deployment Automation"
