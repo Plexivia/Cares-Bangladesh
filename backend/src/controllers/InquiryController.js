@@ -1,4 +1,6 @@
 import { InquiryModel } from "../models/inquiry.model.js";
+import { StoreSettingsModel } from "../models/storeSettings.model.js";
+import { sendMetaCapiLeadEvent } from "../services/metaCapi.service.js";
 import nodemailer from "nodemailer";
 import { env } from "../config/env.js";
 
@@ -37,7 +39,11 @@ const sendInquiryNotification = async (inquiry) => {
   }
 
   const transport = getTransport();
-  const recipient = "contact@caresbangladesh.com";
+  const settingsDoc = await StoreSettingsModel.findOne({ key: "default" }).lean().catch(() => null);
+  const extraRecipients = Array.isArray(settingsDoc?.business?.forwardEmails)
+    ? settingsDoc.business.forwardEmails.filter(Boolean)
+    : [];
+  const recipient = Array.from(new Set(["contact@caresbangladesh.com", ...extraRecipients])).join(", ");
   const fromName = env.SMTP_FROM_NAME || "Cares Bangladesh";
   const fromEmail = env.SMTP_FROM || env.SMTP_USER;
 
@@ -153,6 +159,7 @@ export const createInquiry = async (req, res, next) => {
     });
 
     sendInquiryNotification(inquiry).catch(() => {});
+    sendMetaCapiLeadEvent(inquiry, req).catch(() => {});
 
     res.status(201).json({
       status: "success",
@@ -164,28 +171,115 @@ export const createInquiry = async (req, res, next) => {
   }
 };
 
-// Retrieves paginated list of inquiries for admin dashboard
+// Builds a Dhaka-timezone day boundary Date from a YYYY-MM-DD string
+const parseDhakaDateBound = (value, isEnd = false) => {
+  const clean = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return null;
+  const suffix = isEnd ? "T23:59:59.999+06:00" : "T00:00:00.000+06:00";
+  const parsed = new Date(`${clean}${suffix}`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+// Escapes regex metacharacters for safe search queries
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Retrieves paginated and filtered inquiries with status summary for admin dashboard
 export const getInquiries = async (req, res, next) => {
   try {
-    const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.max(1, Math.min(100, parseInt(req.query.limit) || 20));
-    const status = (req.query.status || "").trim();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.max(1, Math.min(5000, parseInt(req.query.limit, 10) || 20));
+    const statusParam = String(req.query.status || "").trim();
+    const sourceParam = String(req.query.source || "").trim();
+    const searchParam = String(req.query.search || "").trim();
+    const dateFromParam = String(req.query.dateFrom || "").trim();
+    const dateToParam = String(req.query.dateTo || "").trim();
+    const sortByParam = String(req.query.sortBy || "createdAt").trim();
+    const sortOrderParam = String(req.query.sortOrder || "desc").trim().toLowerCase();
 
-    const query = {};
-    if (status && status !== "all") {
-      query.status = status;
+    const baseQuery = {};
+
+    const fromDate = parseDhakaDateBound(dateFromParam, false);
+    const toDate = parseDhakaDateBound(dateToParam, true);
+    if (fromDate || toDate) {
+      baseQuery.createdAt = {};
+      if (fromDate) baseQuery.createdAt.$gte = fromDate;
+      if (toDate) baseQuery.createdAt.$lte = toDate;
     }
 
-    const total = await InquiryModel.countDocuments(query);
-    const inquiries = await InquiryModel.find(query)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean();
+    if (sourceParam && sourceParam !== "all") {
+      baseQuery.source = new RegExp(`^${escapeRegex(sourceParam)}`, "i");
+    }
+
+    if (searchParam) {
+      const rx = new RegExp(escapeRegex(searchParam), "i");
+      baseQuery.$or = [
+        { parentName: rx },
+        { childName: rx },
+        { phone: rx },
+        { email: rx },
+        { service: rx },
+        { notes: rx },
+        { source: rx },
+      ];
+    }
+
+    const query = { ...baseQuery };
+    if (statusParam && statusParam !== "all") {
+      const statuses = statusParam
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      if (statuses.length === 1) {
+        query.status = statuses[0];
+      } else if (statuses.length > 1) {
+        query.status = { $in: statuses };
+      }
+    }
+
+    const allowedSortFields = ["createdAt", "parentName", "status", "service", "source"];
+    const sortField = allowedSortFields.includes(sortByParam) ? sortByParam : "createdAt";
+    const sortDir = sortOrderParam === "asc" ? 1 : -1;
+
+    const [total, rawInquiries, summaryAgg] = await Promise.all([
+      InquiryModel.countDocuments(query),
+      InquiryModel.find(query)
+        .sort({ [sortField]: sortDir })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      InquiryModel.aggregate([
+        { $match: baseQuery },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const summary = {
+      total: 0,
+      pending: 0,
+      contacted: 0,
+      scheduled: 0,
+      completed: 0,
+      cancelled: 0,
+    };
+
+    summaryAgg.forEach((item) => {
+      const key = String(item._id || "pending");
+      const count = Number(item.count) || 0;
+      summary.total += count;
+      if (Object.prototype.hasOwnProperty.call(summary, key)) {
+        summary[key] = count;
+      }
+    });
+
+    const inquiries = rawInquiries.map((doc) => ({
+      ...doc,
+      id: doc._id?.toString(),
+    }));
 
     res.json({
       status: "success",
       data: inquiries,
+      summary,
       pagination: {
         total,
         page,
