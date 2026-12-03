@@ -3,7 +3,8 @@
     "groupLabel": "Core Overview",
     "groupLabelBn": "",
     "items": [
-      { "id": "overview", "name": "Overview", "nameBn": "", "path": "/admin", "icon": "LayoutDashboard" }
+      { "id": "overview", "name": "Overview", "nameBn": "", "path": "/admin", "icon": "LayoutDashboard" },
+      { "id": "leads", "name": "Leads", "nameBn": "লিডস", "path": "/admin/leads", "icon": "ClipboardList" }
     ]
   },
   {
@@ -20,7 +21,7 @@
     "groupLabelBn": "",
     "items": [
       { "id": "users", "name": "Users", "nameBn": "", "path": "/admin/users", "icon": "User", "roles": ["owner", "superadmin", "admin"] },
-      { "id": "settings", "name": "Settings", "nameBn": "", "path": "/admin/settings", "icon": "Settings" }
+      { "id": "settings", "name": "Settings", "nameBn": "সেটিংস", "path": "/admin/settings/business", "icon": "Settings" }
     ]
   }
 ]
