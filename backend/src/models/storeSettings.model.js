@@ -13,6 +13,38 @@ const storeSettingsSchema = new Schema(
       logoUrl: { type: String, default: "", trim: true },
       faviconUrl: { type: String, default: "", trim: true },
     },
+    business: {
+      name: { type: String, default: "Cares Bangladesh", trim: true },
+      tagline: { type: String, default: "Accept. Understand. Love", trim: true },
+      phone: { type: String, default: "01765-498585", trim: true },
+      whatsapp: { type: String, default: "8801765498585", trim: true },
+      email: { type: String, default: "carebangladeshinfo@gmail.com", trim: true },
+      address: {
+        type: String,
+        default: "North lane from Sabujbag police station, Sub-Post office goli, Jhinuk, 117, Middle Basabo, Sabujbag., Dhaka, Bangladesh, 1214",
+        trim: true,
+      },
+      workingHours: { type: String, default: "Sat - Thu: 9:00 AM - 7:00 PM", trim: true },
+      websiteUrl: { type: String, default: "https://caresbangladesh.com", trim: true },
+      facebookUrl: { type: String, default: "https://www.facebook.com/caresbangladesh.org", trim: true },
+      youtubeUrl: { type: String, default: "https://www.youtube.com/@caresbangladesh", trim: true },
+      instagramUrl: { type: String, default: "https://www.instagram.com/caresbangladesh", trim: true },
+      linkedinUrl: { type: String, default: "https://www.linkedin.com/company/caresbangladesh", trim: true },
+      forwardEmails: [{ type: String, trim: true }],
+    },
+    cmsAssets: {
+      type: Schema.Types.Mixed,
+      default: {},
+    },
+    templates: {
+      type: Schema.Types.Mixed,
+      default: null,
+    },
+    appearance: {
+      primaryColor: { type: String, default: "", trim: true },
+      radius: { type: String, default: "", trim: true },
+      background: { type: String, default: "", trim: true },
+    },
     metaPixel: {
       pixelId: {
         type: String,
