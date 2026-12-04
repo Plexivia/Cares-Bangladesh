@@ -11,6 +11,10 @@ import './screening.css';
 const CONFIG = {
   // Floating WhatsApp button (country code + number, no +)
   whatsapp: '8801765498585',
+  // Main site, linked from the thank-you screen
+  website: 'https://caresbangladesh.com',
+  // Centre address, as set in the dashboard's Business settings
+  address: 'সবুজবাগ থানার উত্তর পাশের গলি, সাব-পোস্ট অফিস গলি, ঝিনুক, ১১৭ মধ্য বাসাবো, সবুজবাগ, ঢাকা–১২১৪',
   // Where "ফিরে যান" sends people when there is no browser history (e.g. opened from a Meta ad)
   backUrl: 'https://www.facebook.com/',
   messages: {
@@ -38,29 +42,14 @@ const AGES = [
   { value: 'other', label: 'অন্য বয়স', ok: false },
 ];
 const PROBLEMS = [
-  { value: 'speech', icon: '🗣️', label: 'কথা বলে না বা খুব কম বলে' },
-  { value: 'response', icon: '👀', label: 'ডাকলে সাড়া দেয় না / চোখে চোখ রাখে না' },
-  { value: 'daily', icon: '🥄', label: 'দৈনন্দিন কাজ নিজে করতে পারে না', sub: 'খাওয়া, জামা পরা, টয়লেট ইত্যাদি' },
-  { value: 'behavior', icon: '⚡', label: 'অতিরিক্ত চঞ্চল / জেদ বা আচরণে সমস্যা' },
-  { value: 'focus', icon: '🎯', label: 'মনোযোগ কম / বসে থাকতে পারে না' },
-  { value: 'other', icon: '✏️', label: 'অন্য সমস্যা' },
+  { value: 'speech', label: 'কথা বলে না বা খুব কম বলে' },
+  { value: 'response', label: 'ডাকলে সাড়া দেয় না / চোখে চোখ রাখে না' },
+  { value: 'daily', label: 'দৈনন্দিন কাজ নিজে করতে পারে না', sub: 'খাওয়া, জামা পরা, টয়লেট ইত্যাদি' },
+  { value: 'behavior', label: 'অতিরিক্ত চঞ্চল / জেদ বা আচরণে সমস্যা' },
+  { value: 'focus', label: 'মনোযোগ কম / বসে থাকতে পারে না' },
+  { value: 'other', label: 'অন্য সমস্যা' },
 ];
 const STEP_NAMES = { 1: 'লোকেশন ও বয়স', 2: 'শিশুর তথ্য', 3: 'যোগাযোগ' };
-const SCREENING_DETAILS = [
-  {
-    title: 'অভিজ্ঞ প্রফেশনালদের সরাসরি চেকআপ',
-    desc: 'আমাদের স্পিচ, অকুপেশনাল ও আচরণ (ABA) থেরাপি বিশেষজ্ঞরা সরাসরি আপনার শিশুর কথা বলা, মনোযোগ, আচরণ ও দৈনন্দিন দক্ষতা পর্যবেক্ষণ করবেন।',
-  },
-  {
-    title: 'কোনো ফি বা বাধ্যবাধকতা নেই',
-    desc: 'এই প্রাথমিক স্ক্রিনিং ও কনসালটেশন সম্পূর্ণ ফ্রি। চেকআপের পর থেরাপি নেওয়ার কোনো বাধ্যবাধকতা নেই।',
-  },
-  {
-    title: 'স্পষ্ট ধারণা ও পরবর্তী গাইডলাইন',
-    desc: 'শিশুর বর্তমান অবস্থা বুঝে বাসায় কী করবেন এবং বিশেষজ্ঞ সহায়তা প্রয়োজন কি না, সে বিষয়ে স্পষ্ট পরামর্শ দেওয়া হবে।',
-  },
-];
-
 const BN = '০১২৩৪৫৬৭৮৯';
 const bn = (n) => String(n).replace(/\d/g, (d) => BN[d]);
 const toEn = (s) => String(s).replace(/[০-৯]/g, (d) => BN.indexOf(d));
@@ -69,6 +58,17 @@ const normPhone = (v) => {
   if (p.startsWith('880')) p = p.slice(2);
   else if (p.startsWith('88')) p = p.slice(2);
   return p;
+};
+// Keeps the typed/pasted value to a clean 11-digit 01XXXXXXXXX, same rule as the dashboard order form
+const fmtPhone = (v) => {
+  const digits = toEn(v).replace(/[^\d]/g, '');
+  if (!digits) return '';
+  let eleven = digits;
+  // Drops a typed or pasted +88 / 880 country prefix so only the local 01XXXXXXXXX remains
+  if (eleven.startsWith('880')) eleven = eleven.slice(2);
+  else if (eleven.startsWith('88') && eleven.length > 2) eleven = eleven.slice(2);
+  if (eleven.startsWith('1') && eleven.length >= 10) eleven = `0${eleven}`;
+  return eleven.slice(0, 11);
 };
 const phoneOk = (v) => /^01[3-9]\d{8}$/.test(normPhone(v));
 const find = (list, v) => list.find((x) => x.value === v);
@@ -106,6 +106,7 @@ export default function FreeScreeningPage() {
   const [guardianName, setGuardianName] = useState('');
   const [phone, setPhone] = useState('');
   const [honeypot, setHoneypot] = useState('');
+  const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
   const [sendError, setSendError] = useState('');
   const [sending, setSending] = useState(false);
@@ -236,33 +237,45 @@ export default function FreeScreeningPage() {
   };
 
   const isDone = step === 'done';
-  const err = (k) => (errors[k] ? ' has-err' : '');
+  // A field shows its error as soon as it has been touched and is still invalid
+  const liveInvalid = {
+    guardianName: guardianName.trim().length > 0 && guardianName.trim().length < 2,
+    phone: !phoneOk(phone),
+  };
+  const err = (k) => (errors[k] || (touched[k] && liveInvalid[k]) ? ' has-err' : '');
+  const touch = (k) => setTouched((t) => ({ ...t, [k]: true }));
+
+  // Whether the current step is complete enough to move on / submit
+  const stepReady =
+    step === 1 ? s1.done
+      : step === 2 ? problems.length > 0 && !otherOnly && childName.trim().length >= 2 && ageYears !== ''
+        : guardianName.trim().length >= 2 && phoneOk(phone);
 
   return (
     <div className="fs">
       <div className="bg-deco" aria-hidden="true"><span className="b1" /><span className="b2" /><span className="b3" /></div>
 
       <div className="wrap">
-        {/* Brand (intentionally no menu / links: keep the visitor focused) */}
-        <div className="brand">
-          <img src="/assets/img/logo.png" alt="Cares Bangladesh" className="brand-logo" />
-          <div className="brand-sub brand-sub-side">শিশু থেরাপি ও<br />ডেভেলপমেন্ট সেন্টার</div>
-        </div>
+        {/* Top bar: brand on the left, WhatsApp call-to-action on the right */}
+        <nav className="topbar">
+          <div className="brand">
+            <img src="/assets/img/logo.png" alt="Cares Bangladesh" className="brand-logo" />
+          </div>
+          <a
+            className="wa-btn"
+            href={`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent('আসসালামু আলাইকুম, আমি ফ্রি স্ক্রিনিং সম্পর্কে জানতে চাই।')}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16.04 3C8.86 3 3.03 8.82 3.03 16c0 2.3.6 4.54 1.75 6.52L3 29l6.65-1.74A12.9 12.9 0 0 0 16.04 29C23.2 29 29 23.18 29 16S23.2 3 16.04 3Zm0 23.6c-2.03 0-4.02-.55-5.75-1.58l-.41-.25-3.95 1.03 1.05-3.85-.27-.4A10.56 10.56 0 0 1 5.4 16c0-5.86 4.77-10.62 10.64-10.62 5.86 0 10.6 4.76 10.6 10.62 0 5.87-4.75 10.6-10.6 10.6Zm5.82-7.95c-.32-.16-1.89-.93-2.18-1.04-.3-.1-.5-.16-.72.16-.21.32-.82 1.04-1 1.25-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.57-1.59-.95-.85-1.6-1.9-1.78-2.21-.19-.32-.02-.5.14-.65.14-.15.32-.37.48-.56.16-.18.21-.32.32-.53.1-.21.05-.4-.03-.56-.08-.16-.72-1.73-.98-2.37-.26-.62-.52-.54-.72-.55h-.61c-.21 0-.56.08-.85.4-.29.32-1.12 1.09-1.12 2.66s1.15 3.09 1.31 3.3c.16.21 2.26 3.45 5.47 4.84.77.33 1.36.53 1.83.68.77.24 1.47.21 2.02.13.62-.09 1.89-.77 2.16-1.52.27-.74.27-1.38.19-1.52-.08-.13-.29-.21-.61-.37Z" /></svg>
+            <span>WhatsApp</span>
+          </a>
+        </nav>
 
         {!isDone && (
           <section className="hero">
-            <span className="badge">সম্পূর্ণ ফ্রি</span>
             <h1>আপনার শিশুর জন্য <em>ফ্রি স্ক্রিনিং</em> ও কনসালটেশন</h1>
-            <p>আমাদের অভিজ্ঞ প্রফেশনালদের দিয়ে আপনার শিশুর সম্পূর্ণ ফ্রি চেকআপ ও পরামর্শ — মাত্র ৩টি ছোট ধাপ, ১ মিনিটেরও কম সময় লাগবে।</p>
-            <ul className="perks">
-              {['স্পিচ ও ল্যাঙ্গুয়েজ থেরাপি', 'অকুপেশনাল থেরাপি', 'ABA (আচরণ) থেরাপি', 'প্রি-স্কুল'].map((p) => (
-                <li key={p}><Check />{p}</li>
-              ))}
-            </ul>
-            <div className="center-pill">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" /></svg>
-              <div><b>আমাদের সেন্টার</b><span>ঝিনুক, বাসাবো, সবুজবাগ থানা, ঢাকা</span></div>
-            </div>
+            <p>আমাদের অভিজ্ঞ প্রফেশনাল দিয়ে শিশুর সম্পূর্ণ চেকআপ ও পরামর্শ নিন।</p>
           </section>
         )}
 
@@ -281,7 +294,7 @@ export default function FreeScreeningPage() {
             {step === 1 && (
               <section className="step">
                 <div className="q">
-                  <div className="q-title">আপনি কোথায় থাকেন?</div>
+                  <div className="q-title">আপনি কোথায় থাকেন? <span className="req" aria-hidden="true">*</span></div>
                   <div className="opts two" role="radiogroup">
                     {CITIES.map((o) => (
                       <Opt key={o.value} name="city" value={o.value} checked={city === o.value} onChange={() => pickCity(o.value)}>{o.label}</Opt>
@@ -291,7 +304,7 @@ export default function FreeScreeningPage() {
 
                 {s1.show.includes('area') && (
                   <div className="q" ref={areaRef}>
-                    <div className="q-title">ঢাকায় আপনার এলাকা কোনটি?</div>
+                    <div className="q-title">ঢাকায় আপনার এলাকা কোনটি? <span className="req" aria-hidden="true">*</span></div>
                     <div className="q-hint">আপনার বাসার সবচেয়ে কাছের এলাকাটি বেছে নিন</div>
                     <div className="opts" role="radiogroup">
                       {AREAS.map((o) => (
@@ -305,7 +318,7 @@ export default function FreeScreeningPage() {
 
                 {s1.show.includes('age') && (
                   <div className="q" ref={ageRef}>
-                    <div className="q-title">আপনার শিশুর বয়স কত?</div>
+                    <div className="q-title">আপনার শিশুর বয়স কত? <span className="req" aria-hidden="true">*</span></div>
                     <div className="opts two" role="radiogroup">
                       {AGES.map((o) => (
                         <Opt key={o.value} name="ageGroup" value={o.value} checked={ageGroup === o.value} onChange={() => setAgeGroup(o.value)}>{o.label}</Opt>
@@ -330,12 +343,11 @@ export default function FreeScreeningPage() {
             {step === 2 && (
               <section className="step">
                 <div className={`q${err('problem')}`}>
-                  <div className="q-title">আপনার শিশুর কোন সমস্যাগুলো দেখছেন?</div>
+                  <div className="q-title">আপনার শিশুর কোন সমস্যাগুলো দেখছেন? <span className="req" aria-hidden="true">*</span></div>
                   <div className="q-hint">একাধিক বেছে নিতে পারেন</div>
                   <div className="opts">
                     {PROBLEMS.map((o) => (
                       <Opt key={o.value} type="checkbox" name="problem" value={o.value} checked={problems.includes(o.value)} onChange={() => toggleProblem(o.value)}>
-                        <span className="opt-ico" aria-hidden="true">{o.icon}</span>
                         {o.sub ? <span>{o.label}<small>{o.sub}</small></span> : o.label}
                       </Opt>
                     ))}
@@ -343,20 +355,20 @@ export default function FreeScreeningPage() {
                   {problems.includes('other') && (
                     <div className="other-box">
                       <label className="sr-only" htmlFor="problemText">অন্য সমস্যাটি লিখুন</label>
-                      <textarea ref={otherRef} className="input" id="problemText" rows={3} maxLength={300} placeholder="সংক্ষেপে সমস্যাটি লিখুন…" value={problemText} onChange={(e) => { setProblemText(e.target.value); setErrors((x) => ({ ...x, problem: false })); }} />
+                      <textarea ref={otherRef} className="input" id="problemText" rows={3} maxLength={300} value={problemText} onChange={(e) => { setProblemText(e.target.value); setErrors((x) => ({ ...x, problem: false })); }} />
                     </div>
                   )}
                   <div className="err">{otherOnly ? 'সমস্যাটি সংক্ষেপে লিখুন' : 'অন্তত একটি সমস্যা বেছে নিন'}</div>
                 </div>
 
                 <div className={`field${err('childName')}`}>
-                  <label htmlFor="childName">শিশুর নাম</label>
-                  <input className="input" type="text" id="childName" placeholder="যেমন: আরিয়ান" autoComplete="off" maxLength={60} value={childName} onChange={(e) => { setChildName(e.target.value); setErrors((x) => ({ ...x, childName: false })); }} />
+                  <label htmlFor="childName">শিশুর নাম <span className="req" aria-hidden="true">*</span></label>
+                  <input className="input" type="text" id="childName" autoComplete="off" maxLength={60} value={childName} onChange={(e) => { setChildName(e.target.value); setErrors((x) => ({ ...x, childName: false })); }} />
                   <div className="err">শিশুর নাম লিখুন</div>
                 </div>
 
                 <div className={`field${err('childAge')}`}>
-                  <span className="label">শিশুর সঠিক বয়স</span>
+                  <span className="label">শিশুর সঠিক বয়স <span className="req" aria-hidden="true">*</span></span>
                   <div className="row2" role="group">
                     <label className="sr-only" htmlFor="ageYears">বছর</label>
                     <select className="select input" id="ageYears" value={ageYears} onChange={(e) => { setAgeYears(e.target.value); setErrors((x) => ({ ...x, childAge: false })); }}>
@@ -382,17 +394,18 @@ export default function FreeScreeningPage() {
                 </div>
 
                 <div className={`field${err('guardianName')}`}>
-                  <label htmlFor="guardianName">অভিভাবকের নাম</label>
-                  <input className="input" type="text" id="guardianName" placeholder="আপনার নাম" autoComplete="name" maxLength={60} value={guardianName} onChange={(e) => { setGuardianName(e.target.value); setErrors((x) => ({ ...x, guardianName: false })); }} />
+                  <label htmlFor="guardianName">অভিভাবকের নাম <span className="req" aria-hidden="true">*</span></label>
+                  <input className="input" type="text" id="guardianName" autoComplete="name" maxLength={60} value={guardianName} onFocus={() => touch('guardianName')} onChange={(e) => { setGuardianName(e.target.value); setErrors((x) => ({ ...x, guardianName: false })); }} />
                   <div className="err">আপনার নাম লিখুন</div>
                 </div>
 
                 <div className={`field${err('phone')}`}>
-                  <label htmlFor="phone">মোবাইল নম্বর</label>
+                  <label htmlFor="phone">মোবাইল নম্বর <span className="req" aria-hidden="true">*</span></label>
                   <div className="phone">
                     <span className="cc" aria-hidden="true">🇧🇩 +88</span>
-                    <input className="input" type="tel" id="phone" inputMode="numeric" autoComplete="tel-national" placeholder="01XXXXXXXXX" maxLength={14} value={phone}
-                      onChange={(e) => { setPhone(toEn(e.target.value).replace(/[^\d]/g, '')); setErrors((x) => ({ ...x, phone: false })); setSendError(''); }} />
+                    <input className="input" type="tel" id="phone" inputMode="numeric" autoComplete="tel-national" placeholder="01XXXXXXXXX" maxLength={11} value={phone}
+                      onFocus={() => touch('phone')}
+                      onChange={(e) => { setPhone(fmtPhone(e.target.value)); setErrors((x) => ({ ...x, phone: false })); setSendError(''); }} />
                   </div>
                   <div className="err">{sendError || 'সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (যেমন 017XXXXXXXX)'}</div>
                 </div>
@@ -416,6 +429,10 @@ export default function FreeScreeningPage() {
                     <li><span className="n">৩</span><span>শিশুর কী প্রয়োজন, সে অনুযায়ী <b>ফ্রি কনসালটেশন ও গাইডলাইন</b> দেওয়া হবে</span></li>
                   </ul>
                   <p style={{ fontSize: '13.5px', marginTop: 10 }}>কলটি মিস করবেন না — অপরিচিত নম্বর থেকে কল আসতে পারে।</p>
+                  <a className="site-link" href={CONFIG.website} target="_blank" rel="noopener noreferrer">
+                    আমাদের ওয়েবসাইট ভিজিট করে দেখুন
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                  </a>
                 </div>
               </section>
             )}
@@ -423,52 +440,26 @@ export default function FreeScreeningPage() {
             {!isDone && !(step === 1 && s1.stop) && (
               <div className="actions">
                 {step !== 1 && (
-                  <button type="button" className="btn btn-ghost" aria-label="আগের ধাপ" onClick={() => goTo(step - 1)}>
+                  <button type="button" className="btn btn-back" aria-label="আগের ধাপ" onClick={() => goTo(step - 1)}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M15 18l-6-6 6-6" /></svg>
                   </button>
                 )}
-                <button type="submit" className="btn btn-primary" disabled={(step === 1 && !s1.done) || sending}>
-                  {sending ? <span className="spinner" aria-hidden="true" /> : <span>{step === 3 ? 'ফ্রি স্ক্রিনিং বুক করুন' : 'পরবর্তী ধাপ'}</span>}
+                <button type="submit" className="btn btn-primary" disabled={!stepReady || sending}>
+                  {sending ? <span className="spinner" aria-hidden="true" /> : <span>{step === 3 ? 'রেজিস্টার করুন' : 'পরবর্তী ধাপ'}</span>}
                 </button>
               </div>
             )}
           </form>
         </main>
 
-        {!isDone && (
-          <section className="info-card" aria-labelledby="screening-details-title">
-            <span className="info-eyebrow">ফ্রি স্ক্রিনিং সম্পর্কে জানুন</span>
-            <h2 id="screening-details-title">আপনার শিশুর জন্য ফ্রি স্ক্রিনিং মানে কী?</h2>
-            <p className="info-lead">
-              <strong>আমাদের অভিজ্ঞ প্রফেশনালদের দিয়ে আপনার শিশুর সম্পূর্ণ ফ্রি চেকআপ।</strong> কোনো ফি ছাড়াই আপনার শিশুর বিকাশ, কথা বলা, আচরণ ও দৈনন্দিন দক্ষতা দেখে আমাদের বিশেষজ্ঞ টিম সঠিক পরামর্শ দেবেন।
-            </p>
-            <ul className="info-list">
-              {SCREENING_DETAILS.map((item) => (
-                <li key={item.title}>
-                  <span className="info-ico" aria-hidden="true"><Check /></span>
-                  <div>
-                    <b>{item.title}</b>
-                    <span>{item.desc}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <p className="info-note">১–১২ বছর বয়সী শিশুদের জন্য · সম্পূর্ণ গোপনীয় ও যত্নশীল পরিবেশে চেকআপ</p>
-          </section>
-        )}
 
-        <p className="foot">© Cares Bangladesh · ঝিনুক, বাসাবো, সবুজবাগ, ঢাকা</p>
+        <div className="center-pill">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" /></svg>
+          <div><b>আমাদের সেন্টার</b><span>{CONFIG.address}</span></div>
+        </div>
+
+        <p className="foot">© Cares Bangladesh</p>
       </div>
-
-      <a
-        className="wa-float"
-        href={`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent('আসসালামু আলাইকুম, আমি ফ্রি স্ক্রিনিং সম্পর্কে জানতে চাই।')}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="WhatsApp-এ মেসেজ দিন"
-      >
-        <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16.04 3C8.86 3 3.03 8.82 3.03 16c0 2.3.6 4.54 1.75 6.52L3 29l6.65-1.74A12.9 12.9 0 0 0 16.04 29C23.2 29 29 23.18 29 16S23.2 3 16.04 3Zm0 23.6c-2.03 0-4.02-.55-5.75-1.58l-.41-.25-3.95 1.03 1.05-3.85-.27-.4A10.56 10.56 0 0 1 5.4 16c0-5.86 4.77-10.62 10.64-10.62 5.86 0 10.6 4.76 10.6 10.62 0 5.87-4.75 10.6-10.6 10.6Zm5.82-7.95c-.32-.16-1.89-.93-2.18-1.04-.3-.1-.5-.16-.72.16-.21.32-.82 1.04-1 1.25-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.57-1.59-.95-.85-1.6-1.9-1.78-2.21-.19-.32-.02-.5.14-.65.14-.15.32-.37.48-.56.16-.18.21-.32.32-.53.1-.21.05-.4-.03-.56-.08-.16-.72-1.73-.98-2.37-.26-.62-.52-.54-.72-.55h-.61c-.21 0-.56.08-.85.4-.29.32-1.12 1.09-1.12 2.66s1.15 3.09 1.31 3.3c.16.21 2.26 3.45 5.47 4.84.77.33 1.36.53 1.83.68.77.24 1.47.21 2.02.13.62-.09 1.89-.77 2.16-1.52.27-.74.27-1.38.19-1.52-.08-.13-.29-.21-.61-.37Z" /></svg>
-      </a>
     </div>
   );
 }

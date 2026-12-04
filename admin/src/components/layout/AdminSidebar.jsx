@@ -28,6 +28,7 @@ export function AdminSidebar({ lang = 'EN', onOpenLogoutConfirm }) {
     <UnifiedSidebar
       menuGroups={adminMenuConfig}
       activeChecker={activeChecker}
+      onItemSelect={handleItemSelect}
       brandTitle="Cares Bangladesh"
       brandSubtitle="Admin Portal v1.0.0"
       brandPath="/admin"
