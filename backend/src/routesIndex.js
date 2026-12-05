@@ -9,6 +9,7 @@ import teamRouter from "./routes/TeamRoute.js";
 import inquiryRouter from "./routes/InquiryRoute.js";
 import supportRouter from "./routes/SupportRoute.js";
 import trackingRouter from "./routes/TrackingRoute.js";
+import notificationRouter from "./routes/NotificationRoute.js";
 import express from "express";
 
 const coreRouter = Router();
@@ -23,5 +24,6 @@ coreRouter.use("/team", teamRouter);
 coreRouter.use("/inquiries", inquiryRouter);
 coreRouter.use("/support", supportRouter);
 coreRouter.use("/tracking", trackingRouter);
+coreRouter.use("/notifications", notificationRouter);
 
 export default coreRouter;

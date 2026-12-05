@@ -4,7 +4,7 @@ import { connectDatabase } from "./database/index.js";
 import { env } from "./config/env.js";
 import { logger } from "./config/logger.js";
 // [MISSING] import { createShutdownHandler } from "./helper/sutdownHelper.js";
-// [MISSING] import { initWebSocketServer } from "./websocket.js";
+import { initSocketServer } from "./socket.js";
 // [MISSING] import { initMediaSchedulers, stopMediaSchedulers } from "./schedulers/mediaScheduler.js";
 // [MISSING] import { initHeartbeatScheduler, stopHeartbeatScheduler } from "./schedulers/heartbeat.scheduler.js";
 
@@ -19,6 +19,8 @@ const bootstrap = async () => {
   const server = app.listen(port, "0.0.0.0", () => {
     logger.info({ port, environment: env.NODE_ENV }, "Server listening");
   });
+
+  initSocketServer(server);
 
   if (env.IMAP_SYNC_ENABLED) {
     import("./services/imapSync.service.js")
