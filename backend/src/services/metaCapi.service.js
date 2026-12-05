@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { env } from "../config/env.js";
 import { StoreSettingsModel } from "../models/storeSettings.model.js";
 
-const DEFAULT_CARES_PIXEL_ID = "4549564621950252";
+const DEFAULT_CARES_PIXEL_ID = "1515307003804621";
 const GRAPH_API_VERSION = "v19.0";
 
 // Standard Meta event names this integration is allowed to forward to the Conversions API
